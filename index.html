@@ -3,7 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Шашки Онлайн — Real-time</title>
+<title>Шашки Онлайн — Firebase</title>
+<!-- Firebase v10 compat — проще всего для одного файла -->
+<script> 
+  const firebaseConfig = {
+  apiKey: "AIzaSyCFUzupKBvuMVMghX6A6o4ovhb_eAkEgH8",
+  authDomain: "chess2026.firebaseapp.com",
+  databaseURL: "https://chess2026-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "chess2026",
+  storageBucket: "chess2026.firebasestorage.app",
+  messagingSenderId: "178467445142",
+  appId: "1:178467445142:web:6c4c225965b814ea6de5b7",
+  measurementId: "G-V4M07SS1DM"
+};
+  </script>
+  
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
 body{display:flex;justify-content:center;min-height:100vh;margin:0;background:#f0e6d2;font-family:Arial,sans-serif}
 .wrap{text-align:center;padding:16px;width:100%;max-width:520px}
@@ -25,17 +41,17 @@ button.big{background:#222;color:#fff;font-weight:bold}
 button:disabled{opacity:.5}
 .card{background:#fff;border:1px solid #ddd;border-radius:14px;padding:16px;margin:10px 0}
 .small{color:#555;font-size:14px}
-#log{font-size:12px;color:#888;margin-top:8px;min-height:16px}
+#log{font-size:12px;color:#888;margin-top:8px;min-height:16px;word-break:break-all}
 </style>
 </head>
 <body>
 <div class="wrap">
 <h1>♟️ Шашки Онлайн</h1>
-<div class="online"><span id="wsDot" class="dot wait"></span> <span id="wsText">Подключение...</span> | На сайте: <b id="onlineCount">1</b></div>
+<div class="online"><span id="fbDot" class="dot wait"></span> <span id="fbText">Подключение к Firebase...</span> | На сайте: <b id="onlineCount">-</b></div>
 
 <div id="lobby">
   <div class="card">
-    <b>Зашёл и играешь</b><br><span class="small">Real-time через WebSocket — без кода, без ссылки</span><br><br>
+    <b>Зашёл и играешь</b><br><span class="small">Real-time через Firebase Realtime Database</span><br><br>
     <button id="playBtn" class="big" disabled>▶️ ИГРАТЬ</button>
     <div id="searchStatus" class="small" style="margin-top:10px"></div>
     <div id="log"></div>
@@ -53,139 +69,158 @@ button:disabled{opacity:.5}
 </div>
 
 <script>
-// ============ WEBSOCKET ============
-// Бесплатный публичный WebSocket-релей. Все кто на сайте — в одном канале shashki-2026-v3
-const WS_URL = 'wss://socketsbay.com/wss/v2/1/shashki-2026-v3/';
-let ws = null;
-let myId = 'p_' + Math.random().toString(36).slice(2,9);
-let peers = new Map(); // id -> lastSeen
-let searching = false, opponentId = null, myColor = null, mode = 'local';
+// ================= FIREBASE CONFIG =================
+// ↓↓↓ ВСТАВЬ СЮДА СВОЙ CONFIG ИЗ Firebase Console → Project Settings → Your apps ↓↓↓
+const firebaseConfig = {
+  apiKey: "ВСТАВЬ_СЮДА_API_KEY",
+  authDomain: "ВСТАВЬ_СЮДА_AUTH_DOMAIN",
+  databaseURL: "ВСТАВЬ_СЮДА_DATABASE_URL",
+  projectId: "ВСТАВЬ_СЮДА_PROJECT_ID",
+  storageBucket: "ВСТАВЬ_СЮДА_STORAGE_BUCKET",
+  messagingSenderId: "ВСТАВЬ_СЮДА_SENDER_ID",
+  appId: "ВСТАВЬ_СЮДА_APP_ID"
+};
+// ===================================================
+
+let db = null;
+let myId = 'p_' + Math.random().toString(36).slice(2,9) + '_' + Date.now().toString(36);
+let searching = false, gameId = null, myColor = null, mode = 'local';
 let board=[], turn='white', selected=null, mustCaptureFrom=null;
+let gameRef = null, isHost = false;
 
 function log(t){ document.getElementById('log').textContent = t; }
 
-function connectWS(){
-  try{
-    ws = new WebSocket(WS_URL);
-    ws.onopen = ()=>{
-      document.getElementById('wsDot').className='dot on';
-      document.getElementById('wsText').textContent='В сети 🟢';
-      document.getElementById('playBtn').disabled=false;
-      log('Подключено по WebSocket. Твой ID: '+myId);
-      sendWS({type:'hello', id:myId});
-      setInterval(()=>{ sendWS({type:'ping', id:myId}); cleanupPeers(); }, 3000);
-    };
-    ws.onmessage = (e)=>{
-      try{ let d = JSON.parse(e.data); handleWS(d); }catch(err){}
-    };
-    ws.onclose = ()=>{
-      document.getElementById('wsDot').className='dot off';
-      document.getElementById('wsText').textContent='Нет соединения 🔴 — переподключение...';
-      document.getElementById('playBtn').disabled=true;
-      setTimeout(connectWS, 2000);
-    };
-    ws.onerror = ()=>{ log('Ошибка WebSocket, пробуем снова...'); };
-  }catch(e){ log('WebSocket не поддерживается'); }
+try{
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  document.getElementById('fbDot').className='dot on';
+  document.getElementById('fbText').textContent='Firebase 🟢';
+  document.getElementById('playBtn').disabled=false;
+  log('Подключено к Firebase. ID: '+myId);
+}catch(e){
+  document.getElementById('fbDot').className='dot off';
+  document.getElementById('fbText').textContent='Ошибка Firebase 🔴 — проверь config';
+  log('Ошибка: '+e.message+' — вставь свой firebaseConfig в код');
 }
 
-function sendWS(obj){
-  if(ws && ws.readyState===1) ws.send(JSON.stringify(obj));
+// ---------- PRESENCE / ONLINE COUNT ----------
+if(db){
+  const presenceRef = db.ref('presence/' + myId);
+  presenceRef.set({ online: true, ts: firebase.database.ServerValue.TIMESTAMP });
+  presenceRef.onDisconnect().remove();
+
+  db.ref('presence').on('value', snap=>{
+    let val = snap.val() || {};
+    document.getElementById('onlineCount').textContent = Object.keys(val).length;
+  });
+
+  // Слушаем приглашения в игру
+  db.ref('invites/' + myId).on('value', snap=>{
+    let v = snap.val();
+    if(v && v.gameId && !gameId){
+      joinGame(v.gameId, v.color);
+    }
+  });
+
+  // Слушаем очередь — если мы в очереди и появился второй, хост создаст игру
+  db.ref('queue').on('value', snap=>{
+    if(!searching || gameId) return;
+    let q = snap.val() || {};
+    let ids = Object.keys(q);
+    if(ids.length >= 2){
+      // хостом становится тот, у кого ID меньше — чтобы не было дублей игр
+      let sorted = ids.sort();
+      if(sorted[0] === myId){
+        createGame(sorted[0], sorted[1]);
+      }
+    }
+  });
 }
 
-function cleanupPeers(){
-  let now=Date.now();
-  for(let [id, t] of peers){ if(now - t > 10000) peers.delete(id); }
-  updateOnline();
-}
-function updateOnline(){
-  document.getElementById('onlineCount').textContent = peers.size + 1;
-}
-
-function handleWS(d){
-  if(!d || d.id===myId) return;
-  if(d.type==='hello' || d.type==='ping'){
-    peers.set(d.id, Date.now());
-    updateOnline();
-    // отвечаем, чтобы нас тоже видели
-    if(d.type==='hello') sendWS({type:'ping', id:myId});
-    // если мы ищем соперника — пробуем спариться
-    if(searching && !opponentId) tryMatch(d.id);
-    return;
-  }
-  if(d.type==='invite' && d.to===myId){
-    if(opponentId) return;
-    opponentId=d.from; myColor='black';
-    sendWS({type:'accept', to:d.from, from:myId});
-    log('Соперник найден! Ты — Черные');
-    startOnlineGame();
-    return;
-  }
-  if(d.type==='accept' && d.to===myId){
-    // нам подтвердили
-    return;
-  }
-  if(d.type==='move' && d.to===myId){
-    board=d.board; turn=d.turn; selected=null; mustCaptureFrom=null; render(); checkWin();
-    return;
-  }
-  if(d.type==='restart' && d.to===myId){ startBoard(); render(); return; }
-  if(d.type==='leave' && d.from===opponentId){ alert('Соперник вышел'); location.reload(); }
+function createGame(id1, id2){
+  if(gameId) return;
+  let gid = 'game_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,6);
+  let initialBoard = makeInitialBoard();
+  db.ref('games/' + gid).set({
+    board: JSON.stringify(initialBoard),
+    turn: 'white',
+    white: id1,
+    black: id2,
+    createdAt: firebase.database.ServerValue.TIMESTAMP,
+    status: 'playing'
+  }).then(()=>{
+    // приглашаем обоих
+    db.ref('invites/' + id1).set({ gameId: gid, color: 'white' });
+    db.ref('invites/' + id2).set({ gameId: gid, color: 'black' });
+    // чистим очередь
+    db.ref('queue/' + id1).remove();
+    db.ref('queue/' + id2).remove();
+  });
 }
 
-function tryMatch(peerId){
-  if(!searching || opponentId) return;
-  opponentId=peerId; myColor='white';
-  sendWS({type:'invite', to:peerId, from:myId});
-  document.getElementById('searchStatus').textContent='✅ Соперник найден! Ты — Белые';
-  log('Отправлен инвайт сопернику...');
-  setTimeout(startOnlineGame, 600);
-}
-
-function startOnlineGame(){
-  searching=false; mode='online'; startBoard();
+function joinGame(gid, color){
+  gameId = gid; myColor = color; mode = 'online'; searching = false;
+  document.getElementById('searchStatus').textContent = '✅ Соперник найден! Ты — ' + (color==='white'?'Белые':'Черные');
   document.getElementById('lobby').style.display='none';
   document.getElementById('game').style.display='block';
-  render();
+  // чистим свой инвайт
+  db.ref('invites/' + myId).remove();
+
+  gameRef = db.ref('games/' + gid);
+  gameRef.on('value', snap=>{
+    let v = snap.val();
+    if(!v){
+      alert('Соперник вышел');
+      location.reload();
+      return;
+    }
+    try{ board = JSON.parse(v.board); }catch(e){ board = v.board; }
+    turn = v.turn;
+    selected = null; mustCaptureFrom = null;
+    render();
+    checkWin();
+  });
 }
 
 document.getElementById('playBtn').onclick=()=>{
-  searching=true;
-  document.getElementById('searchStatus').textContent='🔍 Ищем соперника через WebSocket...';
+  if(!db){ alert('Firebase не подключён. Вставь свой firebaseConfig'); return; }
+  searching = true;
+  document.getElementById('searchStatus').textContent='🔍 Ищем соперника через Firebase...';
   document.getElementById('playBtn').textContent='⏳ Ищу соперника...';
   document.getElementById('playBtn').disabled=true;
-  sendWS({type:'hello', id:myId});
-  // если есть кто-то онлайн — сразу спариться с первым
-  if(peers.size>0){
-    let first=[...peers.keys()][0];
-    tryMatch(first);
-  } else {
-    document.getElementById('searchStatus').textContent='Ты один на сайте. Ждём, пока зайдёт второй...';
-  }
+  db.ref('queue/' + myId).set({ ts: firebase.database.ServerValue.TIMESTAMP });
+  db.ref('queue/' + myId).onDisconnect().remove();
+  // если мы одни — ждём, очередь сама спарит когда зайдёт второй
+  setTimeout(()=>{
+    if(searching && !gameId) document.getElementById('searchStatus').textContent='Ты один на сайте. Ждём второго игрока...';
+  }, 3000);
 };
 
-// ============ ШАШКИ ============
-function startBoard(){board=[];for(let r=0;r<8;r++){let row=[];for(let c=0;c<8;c++){let v=0;if((r+c)%2===1){if(r<3)v=2;if(r>4)v=1}row.push(v)}board.push(row)}turn='white';selected=null;mustCaptureFrom=null}
+// ---------- ШАШКИ ----------
+function makeInitialBoard(){
+  let b=[];
+  for(let r=0;r<8;r++){ let row=[]; for(let c=0;c<8;c++){ let v=0; if((r+c)%2===1){ if(r<3)v=2; if(r>4)v=1; } row.push(v);} b.push(row); }
+  return b;
+}
+function startBoard(){ board=makeInitialBoard(); turn='white'; selected=null; mustCaptureFrom=null; }
 function isKing(v){return v===3||v===4}function isWhite(v){return v===1||v===3}function isBlack(v){return v===2||v===4}function inBoard(r,c){return r>=0&&r<8&&c>=0&&c<8}
 function getMoves(r,c){let v=board[r][c],moves=[],captures=[];let dirs=[];if(v===1)dirs=[[-1,-1],[-1,1]];if(v===2)dirs=[[1,-1],[1,1]];if(v===3||v===4)dirs=[[-1,-1],[-1,1],[1,-1],[1,1]];for(let [dr,dc] of dirs){let nr=r+dr,nc=c+dc;if(!inBoard(nr,nc))continue;if(board[nr][nc]===0)moves.push({r:nr,c:nc,capture:null});else{let enemy=isWhite(v)?isBlack(board[nr][nc]):isWhite(board[nr][nc]);let jr=nr+dr,jc=nc+dc;if(enemy&&inBoard(jr,jc)&&board[jr][jc]===0)captures.push({r:jr,c:jc,capture:{r:nr,c:nc}})}}return{moves,captures}}
 function getAllCaptures(color){let all=[];for(let r=0;r<8;r++)for(let c=0;c<8;c++){let v=board[r][c];if(!v)continue;if(color==='white'&&!isWhite(v))continue;if(color==='black'&&!isBlack(v))continue;let{captures}=getMoves(r,c);if(captures.length)all.push({r,c,captures})}return all}
-function render(){let el=document.getElementById('chessboard');el.innerHTML='';let canPlay=mode==='local'||turn===myColor;document.getElementById('status').textContent=(turn==='white'?'Ход: Белые':'Ход: Черные')+(mode==='online'?(canPlay?' — ТВОЙ ХОД':' — ход соперника...'):'');document.getElementById('myRole').textContent=mode==='online'?('Ты: '+(myColor==='white'?'Белые ⚪':'Черные ⚫')+' | WebSocket: 🟢 real-time') : '';let highlight=new Map();if(selected){let{moves,captures}=getMoves(selected.r,selected.c);let allCaps=getAllCaptures(turn);if(!(allCaps.length>0&&captures.length===0)){let toShow=allCaps.length>0?captures:(captures.length>0?captures:moves);for(let m of toShow)highlight.set(m.r+'-'+m.c,m)}}for(let r=0;r<8;r++)for(let c=0;c<8;c++){let cell=document.createElement('div');cell.className='cell '+((r+c)%2===0?'light':'dark');if(selected&&selected.r===r&&selected.c===c)cell.classList.add('selected');if(highlight.has(r+'-'+c)){let m=highlight.get(r+'-'+c);cell.classList.add(m.capture?'can-capture':'can-move')}let v=board[r][c];if(v!==0){let p=document.createElement('div');p.className='piece '+(isWhite(v)?'white':'black')+(isKing(v)?' king':'');cell.appendChild(p)}cell.addEventListener('click',()=>onCellClick(r,c));el.appendChild(cell)}}
+function render(){let el=document.getElementById('chessboard');el.innerHTML='';let canPlay=mode==='local'||turn===myColor;document.getElementById('status').textContent=(turn==='white'?'Ход: Белые':'Ход: Черные')+(mode==='online'?(canPlay?' — ТВОЙ ХОД':' — ход соперника...'):'');document.getElementById('myRole').textContent=mode==='online'?('Ты: '+(myColor==='white'?'Белые ⚪':'Черные ⚫')+' | Firebase 🟢 real-time') : '';let highlight=new Map();if(selected){let{moves,captures}=getMoves(selected.r,selected.c);let allCaps=getAllCaptures(turn);if(!(allCaps.length>0&&captures.length===0)){let toShow=allCaps.length>0?captures:(captures.length>0?captures:moves);for(let m of toShow)highlight.set(m.r+'-'+m.c,m)}}for(let r=0;r<8;r++)for(let c=0;c<8;c++){let cell=document.createElement('div');cell.className='cell '+((r+c)%2===0?'light':'dark');if(selected&&selected.r===r&&selected.c===c)cell.classList.add('selected');if(highlight.has(r+'-'+c)){let m=highlight.get(r+'-'+c);cell.classList.add(m.capture?'can-capture':'can-move')}let v=board[r][c];if(v!==0){let p=document.createElement('div');p.className='piece '+(isWhite(v)?'white':'black')+(isKing(v)?' king':'');cell.appendChild(p)}cell.addEventListener('click',()=>onCellClick(r,c));el.appendChild(cell)}}
 function onCellClick(r,c){if(mode==='online'&&turn!==myColor)return;let v=board[r][c];if(selected){let{moves,captures}=getMoves(selected.r,selected.c);let allCaps=getAllCaptures(turn);let toShow=allCaps.length>0?captures:(captures.length>0?captures:moves);let found=toShow.find(m=>m.r===r&&m.c===c);if(found){doMove(selected.r,selected.c,r,c,found.capture);return}}if(v!==0){let mine=turn==='white'?isWhite(v):isBlack(v);if(!mine)return;let allCaps=getAllCaptures(turn);if(allCaps.length>0&&!allCaps.find(x=>x.r===r&&x.c===c)){alert('Бить обязательно!');return}if(mustCaptureFrom&&(mustCaptureFrom.r!==r||mustCaptureFrom.c!==c))return;selected={r,c};render()}}
 function doMove(fr,fc,tr,tc,capture){
   let v=board[fr][fc];board[fr][fc]=0;board[tr][tc]=v;if(capture)board[capture.r][capture.c]=0;
   if(v===1&&tr===0)board[tr][tc]=3;if(v===2&&tr===7)board[tr][tc]=4;
-  if(capture){let{captures}=getMoves(tr,tc);if(captures.length>0){selected={r:tr,c:tc};mustCaptureFrom={r:tr,c:tc};render();if(mode==='online'&&opponentId)sendWS({type:'move',to:opponentId,from:myId,board,turn});return}}
+  if(capture){let{captures}=getMoves(tr,tc);if(captures.length>0){selected={r:tr,c:tc};mustCaptureFrom={r:tr,c:tc};render();if(mode==='online'&&gameRef) gameRef.update({board:JSON.stringify(board), turn:turn});return}}
   mustCaptureFrom=null;selected=null;turn=turn==='white'?'black':'white';render();
-  if(mode==='online'&&opponentId) sendWS({type:'move',to:opponentId,from:myId,board,turn});
+  if(mode==='online'&&gameRef) gameRef.update({board:JSON.stringify(board), turn:turn});
   checkWin();
 }
 function checkWin(){let w=0,b=0;for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(isWhite(board[r][c]))w++;if(isBlack(board[r][c]))b++}if(w===0)setTimeout(()=>alert('Победили Черные!'),100);if(b===0)setTimeout(()=>alert('Победили Белые!'),100)}
 document.getElementById('localBtn').onclick=()=>{mode='local';startBoard();document.getElementById('lobby').style.display='none';document.getElementById('game').style.display='block';render()};
-document.getElementById('restartBtn').onclick=()=>{startBoard();render();if(mode==='online'&&opponentId)sendWS({type:'restart',to:opponentId,from:myId})};
-document.getElementById('leaveBtn').onclick=()=>{ if(opponentId) sendWS({type:'leave',from:myId,to:opponentId}); location.reload(); };
-window.addEventListener('beforeunload',()=>{ if(opponentId) sendWS({type:'leave',from:myId,to:opponentId}); });
-
-connectWS();
-updateOnline();
+document.getElementById('restartBtn').onclick=()=>{ if(mode==='online'&&gameRef){ gameRef.update({board:JSON.stringify(makeInitialBoard()), turn:'white'}); } else { startBoard(); render(); } };
+document.getElementById('leaveBtn').onclick=()=>{ if(gameRef) gameRef.remove(); if(db) db.ref('queue/'+myId).remove(); location.reload(); };
+window.addEventListener('beforeunload',()=>{ if(db){ db.ref('presence/'+myId).remove(); db.ref('queue/'+myId).remove(); } });
 </script>
 </body>
 </html>

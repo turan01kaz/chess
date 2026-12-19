@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шашки Онлайн — зашёл и играешь</title>
+<script type="importmap">
+{ "imports": { "trystero": "https://unpkg.com/trystero@0.20.0/dist/trystero-torrent.min.js" } }
+</script>
+<style>
+body{display:flex;justify-content:center;min-height:100vh;margin:0;background:#f0e6d2;font-family:Arial,sans-serif}
+.wrap{text-align:center;padding:16px;width:100%;max-width:520px}
+.online{background:#222;color:#fff;padding:10px 16px;border-radius:20px;display:inline-block;font-size:16px;margin:10px 0}
+.online i{display:inline-block;width:10px;height:10px;background:#2ecc71;border-radius:50%;margin-right:6px}
+#status{font-size:19px;font-weight:bold;margin:10px 0}
+#chessboard{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border:4px solid #5a3a1a;margin:0 auto;width:100%;max-width:480px;aspect-ratio:1/1}
+.cell{display:flex;justify-content:center;align-items:center;cursor:pointer;position:relative}
+.cell.light{background:#eeeed2}.cell.dark{background:#769656}
+.cell.selected{outline:3px solid yellow;outline-offset:-3px}
+.cell.can-move::after{content:"";width:18px;height:18px;background:rgba(0,0,0,.35);border-radius:50%;position:absolute}
+.cell.can-capture::after{background:rgba(255,0,0,.6);width:24px;height:24px}
+.piece{width:82%;height:82%;border-radius:50%;border:2px solid #333;display:flex;justify-content:center;align-items:center;font-size:22px;font-weight:bold;pointer-events:none}
+.piece.white{background:#fff}.piece.black{background:#222}
+.piece.king::before{content:"♛"}
+button{margin:5px;padding:16px 20px;cursor:pointer;font-size:18px;border-radius:12px;border:1px solid #333;background:#fff;width:100%;max-width:340px}
+button.big{background:#222;color:#fff;font-weight:bold}
+.card{background:#fff;border:1px solid #ddd;border-radius:14px;padding:16px;margin:10px 0}
+.small{color:#555;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>♟️ Шашки Онлайн</h1>
+<div class="online"><i></i> На сайте сейчас: <b id="onlineCount">1</b> чел.</div>
+
+<div id="lobby">
+  <div class="card">
+    <b>Просто нажми и играй</b><br>
+    <span class="small">Без регистрации, без пароля, без ссылки, без кода</span><br><br>
+    <button id="playBtn" class="big">▶️ ИГРАТЬ</button>
+    <div id="searchStatus" class="small" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <button id="localBtn">🎮 Вдвоём на одном телефоне</button>
+  </div>
+  <div class="small">Соперник найдётся автоматически среди тех, кто сейчас на сайте.<br>Если ты один — подожди, пока зайдёт второй.</div>
+</div>
+
+<div id="game" style="display:none">
+  <div id="status"></div>
+  <div id="myRole" class="small"></div>
+  <div id="chessboard"></div>
+  <button id="restartBtn" style="max-width:160px">Заново</button>
+  <button id="leaveBtn" style="max-width:160px">Выйти</button>
+</div>
+</div>
+
+<script type="module">
+import {joinRoom} from 'trystero';
+
+let board=[], turn='white', selected=null, mustCaptureFrom=null;
+let myColor=null, mode='local', opponentId=null, myId='';
+let sendMove=null, sendRestart=null;
+
+// --- Подключаемся к общей комнате сайта ---
+const room = joinRoom({appId:'shashki-site-2026'}, 'lobby-main');
+const [sendPing, getPing] = room.makeAction('ping');
+const [sendMoveAction, getMoveAction] = room.makeAction('move');
+const [sendRestartAction, getRestartAction] = room.makeAction('restart');
+const [sendInvite, getInvite] = room.makeAction('invite');
+const [sendAccept, getAccept] = room.makeAction('accept');
+
+let peers = new Set();
+let searching = false;
+
+function updateOnline(){
+  document.getElementById('onlineCount').textContent = peers.size + 1;
+}
+room.onPeerJoin(id=>{ peers.add(id); updateOnline(); if(searching) tryMatch(); });
+room.onPeerLeave(id=>{ peers.delete(id); updateOnline(); if(id===opponentId){ alert('Соперник вышел'); location.reload(); } });
+
+// раз в 3 сек пингуем, чтобы счётчик был точным
+setInterval(()=>{ sendPing({t:Date.now()}); }, 3000);
+getPing(()=>{});
+
+function tryMatch(){
+  if(!searching || opponentId) return;
+  if(peers.size===0) return;
+  // берём первого свободного
+  let target = [...peers][0];
+  opponentId = target;
+  myColor = 'white'; // кто первый нажал - тот белые
+  sendInvite({from: room.selfId}, target);
+  document.getElementById('searchStatus').textContent = '✅ Соперник найден! Начинаем...';
+  setTimeout(()=>{ startOnlineGame(); }, 500);
+}
+
+getInvite((data, id)=>{
+  if(opponentId) return; // уже в игре
+  opponentId = id;
+  myColor = 'black';
+  sendAccept({}, id);
+  startOnlineGame();
+});
+getAccept(()=>{
+  // гость подтвердил
+});
+
+function startOnlineGame(){
+  searching = false;
+  mode='online';
+  startBoard();
+  document.getElementById('lobby').style.display='none';
+  document.getElementById('game').style.display='block';
+  render();
+}
+
+document.getElementById('playBtn').onclick=()=>{
+  searching = true;
+  document.getElementById('searchStatus').textContent = '🔍 Ищем соперника... Подожди чуть-чуть';
+  document.getElementById('playBtn').textContent = '⏳ Ищу соперника...';
+  tryMatch();
+  // если никого нет - просто ждём, когда кто-то зайдёт
+};
+
+getMoveAction((data)=>{
+  board=data.board; turn=data.turn; selected=null; mustCaptureFrom=null; render(); checkWin();
+});
+getRestartAction(()=>{ startBoard(); render(); });
+
+// --- Шашки логика ---
+function startBoard(){board=[];for(let r=0;r<8;r++){let row=[];for(let c=0;c<8;c++){let v=0;if((r+c)%2===1){if(r<3)v=2;if(r>4)v=1}row.push(v)}board.push(row)}turn='white';selected=null;mustCaptureFrom=null}
+function isKing(v){return v===3||v===4}function isWhite(v){return v===1||v===3}function isBlack(v){return v===2||v===4}function inBoard(r,c){return r>=0&&r<8&&c>=0&&c<8}
+function getMoves(r,c){let v=board[r][c],moves=[],captures=[];let dirs=[];if(v===1)dirs=[[-1,-1],[-1,1]];if(v===2)dirs=[[1,-1],[1,1]];if(v===3||v===4)dirs=[[-1,-1],[-1,1],[1,-1],[1,1]];for(let [dr,dc] of dirs){let nr=r+dr,nc=c+dc;if(!inBoard(nr,nc))continue;if(board[nr][nc]===0)moves.push({r:nr,c:nc,capture:null});else{let enemy=isWhite(v)?isBlack(board[nr][nc]):isWhite(board[nr][nc]);let jr=nr+dr,jc=nc+dc;if(enemy&&inBoard(jr,jc)&&board[jr][jc]===0)captures.push({r:jr,c:jc,capture:{r:nr,c:nc}})}}return{moves,captures}}
+function getAllCaptures(color){let all=[];for(let r=0;r<8;r++)for(let c=0;c<8;c++){let v=board[r][c];if(!v)continue;if(color==='white'&&!isWhite(v))continue;if(color==='black'&&!isBlack(v))continue;let{captures}=getMoves(r,c);if(captures.length)all.push({r,c,captures})}return all}
+function render(){let el=document.getElementById('chessboard');el.innerHTML='';let canPlay=mode==='local'||turn===myColor;document.getElementById('status').textContent=(turn==='white'?'Ход: Белые':'Ход: Черные')+(mode==='online'?(canPlay?' — ТВОЙ ХОД':' — ход соперника...'):'');document.getElementById('myRole').textContent=mode==='online'?('Ты: '+(myColor==='white'?'Белые ⚪':'Черные ⚫')):'';let highlight=new Map();if(selected){let{moves,captures}=getMoves(selected.r,selected.c);let allCaps=getAllCaptures(turn);if(!(allCaps.length>0&&captures.length===0)){let toShow=allCaps.length>0?captures:(captures.length>0?captures:moves);for(let m of toShow)highlight.set(m.r+'-'+m.c,m)}}for(let r=0;r<8;r++)for(let c=0;c<8;c++){let cell=document.createElement('div');cell.className='cell '+((r+c)%2===0?'light':'dark');if(selected&&selected.r===r&&selected.c===c)cell.classList.add('selected');if(highlight.has(r+'-'+c)){let m=highlight.get(r+'-'+c);cell.classList.add(m.capture?'can-capture':'can-move')}let v=board[r][c];if(v!==0){let p=document.createElement('div');p.className='piece '+(isWhite(v)?'white':'black')+(isKing(v)?' king':'');cell.appendChild(p)}cell.addEventListener('click',()=>onCellClick(r,c));el.appendChild(cell)}}
+function onCellClick(r,c){if(mode==='online'&&turn!==myColor)return;let v=board[r][c];if(selected){let{moves,captures}=getMoves(selected.r,selected.c);let allCaps=getAllCaptures(turn);let toShow=allCaps.length>0?captures:(captures.length>0?captures:moves);let found=toShow.find(m=>m.r===r&&m.c===c);if(found){doMove(selected.r,selected.c,r,c,found.capture);return}}if(v!==0){let mine=turn==='white'?isWhite(v):isBlack(v);if(!mine)return;let allCaps=getAllCaptures(turn);if(allCaps.length>0&&!allCaps.find(x=>x.r===r&&x.c===c)){alert('Бить обязательно!');return}if(mustCaptureFrom&&(mustCaptureFrom.r!==r||mustCaptureFrom.c!==c))return;selected={r,c};render()}}
+function doMove(fr,fc,tr,tc,capture){let v=board[fr][fc];board[fr][fc]=0;board[tr][tc]=v;if(capture)board[capture.r][capture.c]=0;if(v===1&&tr===0)board[tr][tc]=3;if(v===2&&tr===7)board[tr][tc]=4;if(capture){let{captures}=getMoves(tr,tc);if(captures.length>0){selected={r:tr,c:tc};mustCaptureFrom={r:tr,c:tc};render();if(mode==='online'&&opponentId)sendMoveAction({board,turn},opponentId);return}}mustCaptureFrom=null;selected=null;turn=turn==='white'?'black':'white';render();if(mode==='online'&&opponentId)sendMoveAction({board,turn},opponentId);checkWin()}
+function checkWin(){let w=0,b=0;for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(isWhite(board[r][c]))w++;if(isBlack(board[r][c]))b++}if(w===0)setTimeout(()=>alert('Победили Черные!'),100);if(b===0)setTimeout(()=>alert('Победили Белые!'),100)}
+document.getElementById('localBtn').onclick=()=>{mode='local';startBoard();document.getElementById('lobby').style.display='none';document.getElementById('game').style.display='block';render()};
+document.getElementById('restartBtn').onclick=()=>{startBoard();render();if(mode==='online'&&opponentId)sendRestartAction({},opponentId)};
+document.getElementById('leaveBtn').onclick=()=>location.reload();
+updateOnline();
+</script>
+</body>
+</html>

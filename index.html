@@ -19,6 +19,10 @@ button.big{background:var(--gold);color:#2a1709;font-weight:bold}
 button:disabled{opacity:.5}button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 input[type=text]{font:inherit;font-size:17px;padding:10px 12px;border-radius:10px;border:1px solid var(--gold);background:rgba(0,0,0,.3);color:var(--cream);width:100%;max-width:340px;text-align:center}
 .small{font-size:14px;opacity:.75}
+.pl,.in{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}
+.pl .ava{width:40px;height:40px;font-size:18px}.pl .nm,.in .nm{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl button,.in button{width:auto;margin:0;padding:8px 12px;font-size:15px}
+.in{border:1px solid var(--gold);border-radius:12px;padding:8px 10px;margin:6px 0;background:rgba(232,185,74,.12)}
 .lv{display:flex;gap:6px;margin-top:10px}.lv button{width:auto;flex:1;max-width:none;font-size:15px;padding:12px 4px;margin:0}
 .ava{width:46px;height:46px;border-radius:50%;background:#6b4423 center/cover;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none;color:var(--cream)}
 .ava.big{width:84px;height:84px;font-size:36px;margin:0 auto 10px;cursor:pointer}
@@ -61,13 +65,14 @@ input{user-select:text;-webkit-user-select:text}
 
 <div id="lobby">
   <div class="card">
-    <div id="myAva" class="ava big" title="Нажми, чтобы загрузить фото" tabindex="0"></div>
-    <input id="avaFile" type="file" accept="image/*" hidden>
+    <div id="myAva" class="ava big"></div>
     <input id="nameInput" type="text" maxlength="16" placeholder="Твоё имя"><br><br>
-    <input id="avaUrl" type="text" placeholder="Ссылка на фото (https://...)"><br>
-    <div class="small">Или нажми на круг и выбери файл</div><br>
-    <button id="playBtn" class="big" disabled>Играть онлайн</button>
-    <div id="searchStatus" class="small"></div>
+  </div>
+  <div class="card"><b>Игроки онлайн</b>
+    <div id="inv"></div>
+    <div id="plist" class="small" style="margin-top:8px">Загрузка…</div>
+    <div id="sent" class="small" style="margin-top:8px"></div>
+    <button id="cancelInv" style="display:none">Отменить приглашение</button>
   </div>
   <div class="card"><button id="localBtn">Вдвоём на одном телефоне</button></div>
   <div class="card"><b>Игра с ботом</b><div class="lv"><button data-l="0">Слабый</button><button data-l="1">Средний</button><button data-l="2">Сильный</button></div></div>
@@ -105,7 +110,7 @@ const $ = id => document.getElementById(id);
 const hasFB = !!FIREBASE_CONFIG.databaseURL && typeof firebase !== 'undefined';
 let db = null;
 const myId = localStorage.pid || (localStorage.pid = 'p_' + Math.random().toString(36).slice(2, 10));
-const me = { name: localStorage.pname || 'Игрок ' + myId.slice(-3), ava: localStorage.ava || '' };
+const me = { name: localStorage.pname || 'Игрок ' + myId.slice(-3), ava: '' };
 let S = { board: [], turn: 'white', chain: null, winner: null, last: null, n: 0 };
 let mode = 'local', myColor = 'white', gid = null, gref = null, opp = { name: 'Соперник', ava: '' }, sel = null;
 
@@ -113,28 +118,11 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = '
 const okAva = u => /^(https?:\/\/|data:image\/)/i.test(u || '');
 function fillAva(el, p) { const ok = okAva(p.ava); el.style.backgroundImage = ok ? `url(${JSON.stringify(p.ava)})` : ''; el.textContent = ok ? '' : (p.name || '?')[0].toUpperCase(); }
 
-// ===== ПРОФИЛЬ: имя и фото (фото сжимается до 96×96 и хранится как маленькая строка) =====
+// ===== ПРОФИЛЬ: имя меняет игрок, фото назначает только админ (страница /admin/) =====
+let AV = {};
 $('nameInput').value = me.name;
 $('nameInput').oninput = e => { me.name = e.target.value.trim().slice(0, 16) || 'Игрок'; localStorage.pname = me.name; fillAva($('myAva'), me); };
-$('myAva').onclick = () => $('avaFile').click();
-$('myAva').onkeydown = e => { if (e.key === 'Enter') $('avaFile').click(); };
-$('avaFile').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  const img = new Image();
-  img.onload = () => {
-    const c = document.createElement('canvas'); c.width = c.height = 96;
-    const s = Math.min(img.width, img.height);
-    c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 96, 96);
-    me.ava = c.toDataURL('image/jpeg', .75); localStorage.ava = me.ava; $('avaUrl').value = ''; fillAva($('myAva'), me);
-  };
-  img.src = URL.createObjectURL(f);
-};
-if (/^https?:/i.test(me.ava)) $('avaUrl').value = me.ava;
-$('avaUrl').oninput = e => {
-  const u = e.target.value.trim();
-  me.ava = u === '' || /^https?:\/\//i.test(u) ? u : me.ava;
-  localStorage.ava = me.ava; fillAva($('myAva'), me);
-};
+$('nameInput').onchange = () => { if (db) { db.ref('profiles/' + myId).set({ name: me.name, t: Date.now() }); db.ref('presence/' + myId + '/name').set(me.name); } };
 fillAva($('myAva'), me);
 
 // ===== ПРАВИЛА (русские шашки: бить назад, дамка летает, бить обязательно) =====
@@ -210,39 +198,74 @@ function apply(snap) {
   S = des(v); sel = null; render();
 }
 
-function play() {
-  $('playBtn').disabled = true; $('playBtn').textContent = 'Ищу соперника…';
-  $('searchStatus').textContent = '';
-  const q = db.ref('queue'); let taken = null;
-  q.transaction(cur => {
-    taken = null;
-    if (cur && cur.id !== myId && Date.now() - cur.t < 60000) { taken = cur; return null; }
-    return { id: myId, t: Date.now(), name: me.name, ava: me.ava };
-  }, (err, ok) => {
-    if (err || !ok) { resetPlay('Ошибка подключения, попробуй ещё раз'); return; }
-    if (taken) createGame(taken); else waitInvite(q);
-  });
+// ===== СПИСОК ИГРОКОВ И ПРИГЛАШЕНИЯ =====
+let PRES = {}, INC = {}, pendingTo = null, sentRef = null;
+function drawPlayers() {
+  const box = $('plist'); box.innerHTML = '';
+  const ids = Object.keys(PRES).filter(id => id !== myId);
+  if (!ids.length) { box.textContent = 'Пока никого нет — позови друга на сайт'; return; }
+  for (const id of ids) {
+    const v = PRES[id] && typeof PRES[id] === 'object' ? PRES[id] : {}, name = String(v.name || 'Игрок').slice(0, 16);
+    const row = document.createElement('div'); row.className = 'pl';
+    const a = document.createElement('div'); a.className = 'ava'; fillAva(a, { name, ava: AV[id] || '' });
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name;
+    const btn = document.createElement('button');
+    if (v.busy) { btn.textContent = 'В игре'; btn.disabled = true; }
+    else if (pendingTo === id) { btn.textContent = 'Ждём…'; btn.disabled = true; }
+    else { btn.textContent = 'Пригласить'; btn.disabled = !!pendingTo; btn.onclick = () => invite(id, name); }
+    row.append(a, nm, btn); box.append(row);
+  }
 }
-function resetPlay(msg) { $('playBtn').disabled = false; $('playBtn').textContent = 'Играть онлайн'; $('searchStatus').textContent = msg || ''; }
-function createGame(o) {
-  gid = myId + Date.now().toString(36); startBoard();
-  const white = { id: o.id, name: o.name, ava: o.ava || '' }, black = { id: myId, name: me.name, ava: me.ava };
-  gref = db.ref('games/' + gid);
-  gref.set({ players: { white, black }, state: ser() }).then(() => db.ref('invites/' + o.id).set(gid)).then(() => enter('black', white));
+function drawInvites() {
+  const box = $('inv'); box.innerHTML = '';
+  for (const [from, v] of Object.entries(INC)) {
+    if (!v || v.gid || Date.now() - (v.t || 0) > 180000) continue;
+    const name = String(v.name || 'Игрок').slice(0, 16);
+    const d = document.createElement('div'); d.className = 'in';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name + ' зовёт играть';
+    const ok = document.createElement('button'); ok.className = 'big'; ok.textContent = 'Принять'; ok.onclick = () => acceptInv(from, name);
+    const no = document.createElement('button'); no.textContent = '✕'; no.setAttribute('aria-label', 'Отклонить'); no.onclick = () => db.ref('invites/' + myId + '/' + from).remove();
+    d.append(nm, ok, no); box.append(d);
+  }
 }
-function waitInvite(q) {
-  $('searchStatus').textContent = 'Ждём второго игрока…';
-  q.onDisconnect().remove();
-  const ir = db.ref('invites/' + myId);
-  ir.on('value', s => {
-    if (!s.val()) return;
-    ir.off(); ir.remove(); q.onDisconnect().cancel();
-    gid = s.val(); gref = db.ref('games/' + gid);
-    gref.child('players').once('value').then(p => enter('white', p.val().black));
+function invite(id, name) {
+  if (!db || pendingTo) return;
+  pendingTo = id; const r = sentRef = db.ref('invites/' + id + '/' + myId);
+  r.set({ name: me.name, t: Date.now() }); r.onDisconnect().remove();
+  $('sent').textContent = 'Приглашение отправлено: ' + name + '. Ждём ответа…'; $('cancelInv').style.display = '';
+  r.on('value', s => {
+    const v = s.val();
+    if (v && v.gid) {
+      r.off(); r.onDisconnect().cancel(); r.remove(); pendingTo = null; sentRef = null; $('sent').textContent = ''; $('cancelInv').style.display = 'none';
+      gid = v.gid; gref = db.ref('games/' + gid);
+      gref.child('players').once('value').then(p => enter('white', p.val().black));
+    } else if (!v && pendingTo === id) {
+      r.off(); pendingTo = null; sentRef = null; $('cancelInv').style.display = 'none'; $('sent').textContent = name + ' отказался или вышел'; drawPlayers();
+    }
   });
+  drawPlayers();
+}
+function cancelInvite() {
+  if (!sentRef) return;
+  sentRef.off(); sentRef.onDisconnect().cancel(); sentRef.remove();
+  pendingTo = null; sentRef = null; $('sent').textContent = ''; $('cancelInv').style.display = 'none'; drawPlayers();
+}
+$('cancelInv').onclick = cancelInvite;
+function acceptInv(from, name) {
+  if (!PRES[from] || PRES[from].busy) { toast('Игрок уже недоступен'); db.ref('invites/' + myId + '/' + from).remove(); return; }
+  cancelInvite();
+  const r = db.ref('invites/' + myId + '/' + from), g = from.slice(-4) + myId.slice(-4) + Date.now().toString(36), gr = db.ref('games/' + g);
+  startBoard();
+  gr.set({ players: { white: { id: from, name }, black: { id: myId, name: me.name } }, state: ser() })
+    .then(() => r.once('value'))
+    .then(s => {
+      const v = s.val();
+      if (!v || v.gid) { gr.remove(); toast('Приглашение уже недействительно'); return; }
+      return r.update({ gid: g }).then(() => { gid = g; gref = gr; enter('black', { id: from, name }); });
+    });
 }
 function enter(color, opponent) {
-  mode = 'online'; myColor = color; opp = opponent;
+  mode = 'online'; myColor = color; cancelInvite(); db.ref('presence/' + myId + '/busy').set(true); opp = { ...opponent, ava: AV[opponent.id] || '' };
   gref.child('left').onDisconnect().set(myId);
   gref.child('left').on('value', s => { if (s.val() && s.val() !== myId && !S.winner) showModal('Соперник вышел', true); });
   gref.child('state').on('value', apply);
@@ -313,7 +336,7 @@ function botPlay() {
   move(pick.f, pick.t);
 }
 function botMaybe() { if (mode === 'bot' && !S.winner && S.turn === botColor) setTimeout(() => { if (mode === 'bot' && !S.winner && S.turn === botColor) botPlay(); }, 450); }
-function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; opp = { name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: '' }; startBoard(); showGame(); }
+function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; opp = { id: 'bot' + l, name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: AV['bot' + l] || '' }; startBoard(); showGame(); }
 document.querySelectorAll('.lv button').forEach(b => b.onclick = () => startBot(+b.dataset.l));
 
 // ===== ОТРИСОВКА =====
@@ -353,7 +376,6 @@ function render() {
 function showModal(t, noRestart) { $('mTitle').textContent = t; $('mRestart').style.display = noRestart ? 'none' : ''; $('modal').style.display = 'flex'; }
 function restart() { $('modal').style.display = 'none'; startBoard(); push(); render(); botMaybe(); }
 
-$('playBtn').onclick = play;
 $('localBtn').onclick = () => { mode = 'local'; startBoard(); showGame(); };
 $('restartBtn').onclick = $('mRestart').onclick = restart;
 $('leaveBtn').onclick = $('mLeave').onclick = leave;
@@ -366,12 +388,16 @@ if (hasFB) {
     const on = !!s.val();
     $('wsDot').className = 'dot ' + (on ? 'on' : 'off');
     $('wsText').textContent = on ? 'В сети' : 'Нет соединения…';
-    $('playBtn').disabled = !on || $('playBtn').textContent !== 'Играть онлайн';
-    if (on) { const p = db.ref('presence/' + myId); p.onDisconnect().remove(); p.set(true); }
+    if (on) { const p = db.ref('presence/' + myId); p.onDisconnect().remove(); p.set({ name: me.name, busy: mode === 'online' }); db.ref('profiles/' + myId).set({ name: me.name, t: Date.now() }); }
   });
-  db.ref('presence').on('value', s => $('onlineCount').textContent = Math.max(1, s.numChildren()));
+  db.ref('avatars').on('value', s => {
+    AV = s.val() || {}; me.ava = AV[myId] || ''; if (opp.id) opp.ava = AV[opp.id] || '';
+    fillAva($('myAva'), me); drawPlayers(); if ($('game').style.display === 'block') render();
+  });
+  db.ref('presence').on('value', s => { PRES = s.val() || {}; $('onlineCount').textContent = Math.max(1, s.numChildren()); drawPlayers(); });
+  db.ref('invites/' + myId).on('value', s => { INC = s.val() || {}; drawInvites(); });
 } else {
-  $('wsText').textContent = 'Онлайн не настроен (нужен Firebase config)';
+  $('wsText').textContent = 'Онлайн не настроен (нужен Firebase config)'; $('plist').textContent = 'Онлайн недоступен — нужен Firebase config';
 }
 </script>
 </body>

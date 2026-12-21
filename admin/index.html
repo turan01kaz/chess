@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Админ — Шашки</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#24140b;color:#f3e4c6;font-family:Georgia,serif;display:flex;justify-content:center}
+.wrap{width:100%;max-width:640px;padding:14px}
+h1{color:#e8b94a;margin:6px 0 12px}
+.card{background:rgba(255,255,255,.07);border:1px solid rgba(232,185,74,.25);border-radius:14px;padding:14px;margin:10px 0}
+input{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid #e8b94a;background:rgba(0,0,0,.3);color:#f3e4c6;width:100%;margin:4px 0}
+button{font:inherit;font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid #e8b94a;background:transparent;color:#f3e4c6;cursor:pointer}
+button.go{background:#e8b94a;color:#2a1709;font-weight:bold}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}
+.row .mid{flex:1;min-width:0}.row .nm{font-size:15px;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis}
+.ava{width:52px;height:52px;border-radius:50%;background:#6b4423 center/cover;border:2px solid #e8b94a;flex:none;display:flex;align-items:center;justify-content:center;font-size:22px}
+.btns{display:flex;gap:6px}.small{font-size:13px;opacity:.7}
+#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000d;padding:10px 18px;border-radius:20px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Фото игроков</h1>
+<div id="panel">
+  <div class="card"><b>Боты</b><div class="small">Фото противников-ботов. Только https-ссылки на картинку.</div><div id="bots"></div></div>
+  <div class="card"><b>Игроки</b><div class="small">Последние 50 игроков, заходивших на сайт</div><div id="players"></div></div>
+</div>
+</div>
+<div id="msg"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyCFUzupKBvuMVMghX6A6o4ovhb_eAkEgH8",
+  authDomain: "chess2026.firebaseapp.com",
+  databaseURL: "https://chess2026-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "chess2026",
+  storageBucket: "chess2026.firebasestorage.app",
+  messagingSenderId: "178467445142",
+  appId: "1:178467445142:web:6c4c225965b814ea6de5b7"
+});
+const db = firebase.database(), $ = id => document.getElementById(id);
+let AV = {}, PR = {}, started = false;
+function msg(t) { const e = $('msg'); e.textContent = t; e.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => e.style.display = 'none', 2200); }
+function start() {
+  if (started) return; started = true;
+  db.ref('avatars').on('value', s => { AV = s.val() || {}; draw(); });
+  db.ref('profiles').orderByChild('t').limitToLast(50).on('value', s => { PR = {}; s.forEach(c => { PR[c.key] = c.val(); }); draw(); });
+}
+function row(key, label) {
+  const d = document.createElement('div'); d.className = 'row';
+  const a = document.createElement('div'); a.className = 'ava';
+  const url = AV[key] || '';
+  if (/^https?:\/\//i.test(url)) a.style.backgroundImage = 'url(' + JSON.stringify(url) + ')'; else a.textContent = (label || '?')[0].toUpperCase();
+  const mid = document.createElement('div'); mid.className = 'mid';
+  const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = label;
+  const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'https://... ссылка на фото'; inp.value = url;
+  mid.append(nm, inp);
+  const btns = document.createElement('div'); btns.className = 'btns';
+  const save = document.createElement('button'); save.className = 'go'; save.textContent = 'Сохранить';
+  const clr = document.createElement('button'); clr.textContent = '✕'; clr.title = 'Убрать фото';
+  const put = v => {
+    if (v && !/^https:\/\//i.test(v)) return msg('Нужна ссылка, начинающаяся с https://');
+    (v ? db.ref('avatars/' + key).set(v) : db.ref('avatars/' + key).remove()).then(() => msg('Сохранено')).catch(() => msg('Не сохранилось: проверь правила базы'));
+  };
+  save.onclick = () => put(inp.value.trim());
+  clr.onclick = () => { inp.value = ''; put(''); };
+  btns.append(save, clr); d.append(a, mid, btns); return d;
+}
+function draw() {
+  const b = $('bots'); b.innerHTML = '';
+  ['Бот · слабый', 'Бот · средний', 'Бот · сильный'].forEach((n, i) => b.append(row('bot' + i, n)));
+  const p = $('players'); p.innerHTML = '';
+  Object.entries(PR).sort((x, y) => (y[1].t || 0) - (x[1].t || 0)).forEach(([id, v]) => p.append(row(id, (v.name || 'Игрок') + ' · ' + id.slice(-4))));
+  if (!Object.keys(PR).length) p.textContent = 'Пока никто не заходил';
+}
+start();
+</script>
+</body>
+</html>

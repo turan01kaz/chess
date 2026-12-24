@@ -38,8 +38,14 @@ input{user-select:text;-webkit-user-select:text}
 #chatIn{flex:1;max-width:none;text-align:left}
 #chatSend{width:56px;margin:0;padding:10px}
 #status{font-size:18px;margin:6px 0;min-height:24px}
-#frame{padding:12px;border-radius:10px;background:linear-gradient(135deg,#7a4a28,#4a2b15 50%,#6b4021);box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(232,185,74,.35)}
+#score{font-size:19px;color:var(--gold);margin:4px 0;font-weight:bold}
+.tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.tools button{width:auto;max-width:none;padding:10px 12px;font-size:15px}
+#editPanel{display:none;background:#2a1709;border:2px dashed var(--gold);border-radius:12px;padding:10px;margin:8px 0}
+#editPanel .tools button.on{background:var(--gold);color:#2a1709;font-weight:bold}
+#frame{position:relative;padding:12px;border-radius:10px;background:linear-gradient(135deg,#7a4a28,#4a2b15 50%,#6b4021);box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(232,185,74,.35)}
 #board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1/1;border-radius:3px;overflow:hidden;box-shadow:0 0 0 2px #2a1709}
+#arrow{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);pointer-events:none;z-index:3}
 .cell{min-width:0;min-height:0;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .cell.l{background:linear-gradient(135deg,#f4dfb6,var(--lightsq))}
 .cell.d{background:linear-gradient(135deg,#a96a3b,var(--darksq))}
@@ -74,15 +80,41 @@ input{user-select:text;-webkit-user-select:text}
     <div id="sent" class="small" style="margin-top:8px"></div>
     <button id="cancelInv" style="display:none">Отменить приглашение</button>
   </div>
+  <div class="card"><b>👀 Идут игры — смотреть как зритель</b>
+    <div id="watchList" class="small" style="margin-top:8px">Сейчас игр нет</div>
+  </div>
   <div class="card"><button id="localBtn">Вдвоём на одном телефоне</button></div>
   <div class="card"><b>Игра с ботом</b><div class="lv"><button data-l="0">Слабый</button><button data-l="1">Средний</button><button data-l="2">Сильный</button></div></div>
 </div>
 
 <div id="game" style="display:none">
+  <div id="score"></div>
   <div id="topBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div></div>
   <div id="status"></div>
-  <div id="frame"><div id="board"></div></div>
+  <div id="editPanel">
+    <b>✏️ Редактор позиции — тапни по клетке</b>
+    <div class="tools" style="margin-top:8px">
+      <button data-edit="0" class="on">🗑 Удалить</button>
+      <button data-edit="1">⚪ Белая</button>
+      <button data-edit="2">⚫ Чёрная</button>
+      <button data-edit="3">👑 Белая дамка</button>
+      <button data-edit="4">👑 Чёрная дамка</button>
+    </div>
+    <div class="tools" style="margin-top:6px">
+      <button id="turnWhiteBtn" class="on">Ход: Белые</button>
+      <button id="turnBlackBtn">Ход: Чёрные</button>
+      <button id="clearBoardBtn">🧹 Очистить всё</button>
+    </div>
+    <button id="doneEditBtn" class="big" style="margin-top:10px">✅ Играть с этой позиции</button>
+  </div>
+  <div id="frame"><div id="board"></div><svg id="arrow" viewBox="0 0 800 800" preserveAspectRatio="none"><defs><marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#e8b94a"/></marker></defs><line id="arrowLine" x1="0" y1="0" x2="0" y2="0" stroke="#e8b94a" stroke-width="14" stroke-linecap="round" opacity="0.85" marker-end="url(#ah)" style="display:none"/></svg></div>
   <div id="botBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div></div>
+  <div class="tools">
+    <button id="undoBtn">↩️ Назад</button>
+    <button id="flipBtn">🔄 Перевернуть</button>
+    <button id="editBtn">✏️ Редактор</button>
+    <button id="scoreResetBtn">Сбросить счёт</button>
+  </div>
   <div id="chat" class="card"><div id="msgs"></div><div class="row"><input id="chatIn" type="text" maxlength="200" placeholder="Сообщение…" autocomplete="off"><button id="chatSend" class="big" aria-label="Отправить">➤</button></div></div>
   <button id="restartBtn" style="max-width:160px">Заново</button>
   <button id="leaveBtn" style="max-width:160px">Выйти</button>
@@ -94,8 +126,6 @@ input{user-select:text;-webkit-user-select:text}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
-// ===== 1. ВСТАВЬ СВОЙ КОНФИГ: Firebase Console → Project settings → Your apps → Web app =====
-// Нужна Realtime Database (не Firestore). Без конфига работает только режим "вдвоём".
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCFUzupKBvuMVMghX6A6o4ovhb_eAkEgH8",
   authDomain: "chess2026.firebaseapp.com",
@@ -105,34 +135,29 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "178467445142",
   appId: "1:178467445142:web:6c4c225965b814ea6de5b7"
 };
-
 const $ = id => document.getElementById(id);
 const hasFB = !!FIREBASE_CONFIG.databaseURL && typeof firebase !== 'undefined';
 let db = null;
 const myId = localStorage.pid || (localStorage.pid = 'p_' + Math.random().toString(36).slice(2, 10));
 const me = { name: localStorage.pname || 'Игрок ' + myId.slice(-3), ava: '' };
-let S = { board: [], turn: 'white', chain: null, winner: null, last: null, n: 0 };
+let S = { board: [], turn: 'white', chain: null, winner: null, last: null, n: 0, score: {white:0, black:0} };
 let mode = 'local', myColor = 'white', gid = null, gref = null, opp = { name: 'Соперник', ava: '' }, sel = null;
-
-function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 1600); }
-const okAva = u => /^(https?:\/\/|data:image\/)/i.test(u || '');
+let HIST = [], viewFlip = false, playersInfo = null;
+let editing = false, editTool = 0, editTurn = 'white';
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2200); }
+const okAva = u => /^(https?:\/\/|data:[STRIPPED] || '');
 function fillAva(el, p) { const ok = okAva(p.ava); el.style.backgroundImage = ok ? `url(${JSON.stringify(p.ava)})` : ''; el.textContent = ok ? '' : (p.name || '?')[0].toUpperCase(); }
-
-// ===== ПРОФИЛЬ: имя меняет игрок, фото назначает только админ (страница /admin/) =====
 let AV = {};
 $('nameInput').value = me.name;
 $('nameInput').oninput = e => { me.name = e.target.value.trim().slice(0, 16) || 'Игрок'; localStorage.pname = me.name; fillAva($('myAva'), me); };
 $('nameInput').onchange = () => { if (db) { db.ref('profiles/' + myId).set({ name: me.name, t: Date.now() }); db.ref('presence/' + myId + '/name').set(me.name); } };
 fillAva($('myAva'), me);
-
-// ===== ПРАВИЛА (русские шашки: бить назад, дамка летает, бить обязательно) =====
 const D = [[-1,-1],[-1,1],[1,-1],[1,1]];
 const In = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 const colOf = v => v === 1 || v === 3 ? 'white' : 'black';
 const own = (v, col) => v && colOf(v) === col;
 function newBoard() { return Array.from({length: 8}, (_, r) => Array.from({length: 8}, (_, c) => (r + c) % 2 ? (r < 3 ? 2 : r > 4 ? 1 : 0) : 0)); }
-function startBoard() { S = { board: newBoard(), turn: 'white', chain: null, winner: null, last: null, n: S.n + 1 }; sel = null; }
-
+function startBoard(keepScore) { const sc = keepScore && S.score ? S.score : {white:0,black:0}; S = { board: newBoard(), turn: 'white', chain: null, winner: null, last: null, n: S.n + 1, score: sc }; sel = null; HIST = []; editing = false; }
 function movesOf(r, c) {
   const B = S.board, v = B[r][c], col = colOf(v), king = v > 2, mv = [], cp = [];
   for (const [dr, dc] of D) {
@@ -158,9 +183,9 @@ function legal(col) {
   if (anyCap) return out.filter(o => o.cp.length).map(o => ({ ...o, mv: [] }));
   return S.chain ? [] : out.filter(o => o.mv.length);
 }
-
 function onClick(r, c) {
-  if (S.winner || (mode !== 'local' && S.turn !== myColor)) return;
+  if (editing) { editCell(r, c); return; }
+  if (mode === 'spectator' || S.winner || (mode !== 'local' && S.turn !== myColor)) return;
   const L = legal(S.turn);
   if (sel) {
     const o = L.find(x => x.r === sel.r && x.c === sel.c);
@@ -173,7 +198,7 @@ function onClick(r, c) {
   render();
 }
 function applyStep(f, t) {
-  const B = S.board, v = B[f.r][f.c];
+  const B = S.board, v = B[f.r][f.c], wasWinner = S.winner;
   B[f.r][f.c] = 0; B[t.r][t.c] = v;
   if (t.x) B[t.x.r][t.x.c] = 0;
   if (v === 1 && t.r === 0) B[t.r][t.c] = 3;
@@ -183,18 +208,110 @@ function applyStep(f, t) {
   if (t.x && movesOf(t.r, t.c).cp.length) S.chain = { r: t.r, c: t.c };
   else S.turn = S.turn === 'white' ? 'black' : 'white';
   if (!S.chain && !legal(S.turn).length) S.winner = S.turn === 'white' ? 'black' : 'white';
+  if (S.winner && !wasWinner && S.score) S.score[S.winner] = (S.score[S.winner]||0) + 1;
 }
-function move(f, t) { applyStep(f, t); sel = S.chain ? { r: t.r, c: t.c } : null; S.n++; push(); render(); botMaybe(); }
+function move(f, t) { HIST.push(JSON.stringify(ser())); if (HIST.length > 200) HIST.shift(); applyStep(f, t); sel = S.chain ? { r: t.r, c: t.c } : null; S.n++; push(); render(); botMaybe(); }
+
+// ===== РЕДАКТОР ПОЗИЦИИ =====
+function setEditTool(v, btn) {
+  editTool = v;
+  document.querySelectorAll('#editPanel [data-edit]').forEach(b => b.classList.toggle('on', +b.dataset.edit === v));
+}
+document.querySelectorAll('#editPanel [data-edit]').forEach(b => b.onclick = () => setEditTool(+b.dataset.edit, b));
+$('editBtn').onclick = () => {
+  if (mode === 'spectator') return toast('Зритель не может менять позицию');
+  if (mode === 'online' && S.n > 1) return toast('Онлайн: позиция меняется только до первого хода');
+  editing = !editing;
+  $('editPanel').style.display = editing ? 'block' : 'none';
+  $('editBtn').textContent = editing ? '❌ Закрыть редактор' : '✏️ Редактор';
+  editTurn = S.turn; syncEditTurnBtns();
+  if (editing) { sel = null; toast('Редактор: выбери фигуру и тапай по клеткам'); }
+  render();
+};
+function syncEditTurnBtns() {
+  $('turnWhiteBtn').classList.toggle('on', editTurn === 'white');
+  $('turnBlackBtn').classList.toggle('on', editTurn === 'black');
+}
+$('turnWhiteBtn').onclick = () => { editTurn = 'white'; syncEditTurnBtns(); };
+$('turnBlackBtn').onclick = () => { editTurn = 'black'; syncEditTurnBtns(); };
+$('clearBoardBtn').onclick = () => {
+  if (!confirm('Убрать ВСЕ фишки с доски?')) return;
+  S.board = S.board.map(r => r.map(() => 0)); S.last = null; render();
+};
+function editCell(r, c) {
+  if ((r + c) % 2 === 0) { toast('Шашки ставятся только на тёмные клетки'); return; }
+  S.board[r][c] = editTool;
+  S.last = null; S.winner = null; S.chain = null;
+  render();
+}
+$('doneEditBtn').onclick = () => {
+  const white = S.board.flat().filter(v => v === 1 || v === 3).length;
+  const black = S.board.flat().filter(v => v === 2 || v === 4).length;
+  if (!white || !black) return toast('Нужно хотя бы по 1 фишке у каждой стороны');
+  editing = false; $('editPanel').style.display = 'none'; $('editBtn').textContent = '✏️ Редактор';
+  S.turn = editTurn; S.chain = null; S.winner = null; S.last = null; HIST = []; S.n++;
+  push(); render(); botMaybe();
+  toast('Позиция готова! Ход: ' + (editTurn === 'white' ? 'белые' : 'чёрные'));
+};
+
+// ===== НАЗАД / ПЕРЕВОРОТ С СОГЛАСИЕМ =====
+function doUndo() {
+  if (!HIST.length) { toast('Назад уже некуда'); return; }
+  let steps = (mode === 'bot') ? Math.min(2, HIST.length) : 1;
+  let prev = null;
+  for (let i = 0; i < steps; i++) prev = HIST.pop();
+  const keepN = S.n;
+  S = des(JSON.parse(prev)); S.n = keepN + 1; sel = null;
+  $('modal').style.display = 'none';
+  push(); render();
+}
+function doFlip() { viewFlip = !viewFlip; render(); toast('Доска перевёрнута 🔄'); }
+function sendReq(type) {
+  if (mode !== 'online' || !gref) return;
+  gref.child('req').set({ type, from: myId, name: me.name, status: 'pending', t: Date.now() });
+  toast('Ждём согласия соперника…');
+}
+$('undoBtn').onclick = () => {
+  if (mode === 'spectator') return toast('Зритель не может ходить');
+  if (editing) return toast('Сначала нажми «Играть с этой позиции»');
+  if (!HIST.length && mode !== 'online') return toast('Назад уже некуда');
+  if (mode === 'online') sendReq('undo'); else doUndo();
+};
+$('flipBtn').onclick = () => { if (mode === 'online') sendReq('flip'); else doFlip(); };
+$('scoreResetBtn').onclick = () => {
+  if (mode === 'spectator') return;
+  S.score = {white:0, black:0}; S.n++; push(); render();
+};
+function listenReq() {
+  if (!gref) return;
+  gref.child('req').on('value', s => {
+    const v = s.val(); if (!v || !v.t || Date.now() - v.t > 60000) return;
+    if (v.from !== myId && v.status === 'pending' && mode === 'online') {
+      const q = v.type === 'undo' ? 'Соперник просит ход назад ↩️ Согласен?' : 'Соперник хочет перевернуть доску 🔄 Согласен?';
+      const ok = confirm(q);
+      gref.child('req').update({ status: ok ? 'yes' : 'no' });
+      if (ok && v.type === 'flip') doFlip();
+      if (ok && v.type === 'undo') doUndo();
+    }
+    if (v.from === myId && v.status === 'yes') {
+      toast('Соперник согласился ✅');
+      if (v.type === 'flip') doFlip();
+      gref.child('req').remove();
+    }
+    if (v.from === myId && v.status === 'no') { toast('Соперник не согласился ❌'); gref.child('req').remove(); }
+  });
+}
 
 // ===== СИНХРОНИЗАЦИЯ =====
-const ser = () => ({ b: S.board.flat().join(''), turn: S.turn, chain: S.chain ? S.chain.r + ',' + S.chain.c : '', winner: S.winner || '', last: S.last ? [S.last.fr, S.last.fc, S.last.r, S.last.c].join(',') : '', n: S.n });
+const ser = () => ({ b: S.board.flat().join(''), turn: S.turn, chain: S.chain ? S.chain.r + ',' + S.chain.c : '', winner: S.winner || '', last: S.last ? [S.last.fr, S.last.fc, S.last.r, S.last.c].join(',') : '', n: S.n, score: S.score || {white:0,black:0} });
 function des(v) {
   const ch = v.chain ? v.chain.split(',').map(Number) : null, l = v.last ? v.last.split(',').map(Number) : null;
-  return { board: Array.from({length: 8}, (_, r) => [...v.b.slice(r * 8, r * 8 + 8)].map(Number)), turn: v.turn, chain: ch && {r: ch[0], c: ch[1]}, winner: v.winner || null, last: l && {fr: l[0], fc: l[1], r: l[2], c: l[3]}, n: v.n };
+  return { board: Array.from({length: 8}, (_, r) => [...v.b.slice(r * 8, r * 8 + 8)].map(Number)), turn: v.turn, chain: ch && {r: ch[0], c: ch[1]}, winner: v.winner || null, last: l && {fr: l[0], fc: l[1], r: l[2], c: l[3]}, n: v.n, score: v.score || {white:0,black:0} };
 }
 function push() { if (mode === 'online' && gref) gref.child('state').set(ser()); }
 function apply(snap) {
   const v = snap.val(); if (!v || v.n <= S.n) return;
+  if (mode === 'online' || mode === 'spectator') { HIST.push(JSON.stringify(ser())); if (HIST.length > 200) HIST.shift(); }
   S = des(v); sel = null; render();
 }
 
@@ -224,7 +341,7 @@ function drawInvites() {
     const d = document.createElement('div'); d.className = 'in';
     const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name + ' зовёт играть';
     const ok = document.createElement('button'); ok.className = 'big'; ok.textContent = 'Принять'; ok.onclick = () => acceptInv(from, name);
-    const no = document.createElement('button'); no.textContent = '✕'; no.setAttribute('aria-label', 'Отклонить'); no.onclick = () => db.ref('invites/' + myId + '/' + from).remove();
+    const no = document.createElement('button'); no.textContent = '✕'; no.onclick = () => db.ref('invites/' + myId + '/' + from).remove();
     d.append(nm, ok, no); box.append(d);
   }
 }
@@ -238,7 +355,7 @@ function invite(id, name) {
     if (v && v.gid) {
       r.off(); r.onDisconnect().cancel(); r.remove(); pendingTo = null; sentRef = null; $('sent').textContent = ''; $('cancelInv').style.display = 'none';
       gid = v.gid; gref = db.ref('games/' + gid);
-      gref.child('players').once('value').then(p => enter('white', p.val().black));
+      gref.child('players').once('value').then(p => { playersInfo = p.val(); enter('white', playersInfo.black); });
     } else if (!v && pendingTo === id) {
       r.off(); pendingTo = null; sentRef = null; $('cancelInv').style.display = 'none'; $('sent').textContent = name + ' отказался или вышел'; drawPlayers();
     }
@@ -255,8 +372,9 @@ function acceptInv(from, name) {
   if (!PRES[from] || PRES[from].busy) { toast('Игрок уже недоступен'); db.ref('invites/' + myId + '/' + from).remove(); return; }
   cancelInvite();
   const r = db.ref('invites/' + myId + '/' + from), g = from.slice(-4) + myId.slice(-4) + Date.now().toString(36), gr = db.ref('games/' + g);
-  startBoard();
-  gr.set({ players: { white: { id: from, name }, black: { id: myId, name: me.name } }, state: ser() })
+  startBoard(false);
+  playersInfo = { white: { id: from, name }, black: { id: myId, name: me.name } };
+  gr.set({ players: playersInfo, state: ser() })
     .then(() => r.once('value'))
     .then(s => {
       const v = s.val();
@@ -264,14 +382,50 @@ function acceptInv(from, name) {
       return r.update({ gid: g }).then(() => { gid = g; gref = gr; enter('black', { id: from, name }); });
     });
 }
+function publishGame() {
+  if (!db || !gid || !playersInfo) return;
+  const pub = db.ref('publicGames/' + gid);
+  pub.set({ white: playersInfo.white.name, black: playersInfo.black.name, t: Date.now() });
+  pub.onDisconnect().remove();
+}
 function enter(color, opponent) {
-  mode = 'online'; myColor = color; cancelInvite(); db.ref('presence/' + myId + '/busy').set(true); opp = { ...opponent, ava: AV[opponent.id] || '' };
+  mode = 'online'; myColor = color; viewFlip = false; HIST = []; editing = false; cancelInvite(); db.ref('presence/' + myId + '/busy').set(true); opp = { ...opponent, ava: AV[opponent.id] || '' };
+  if (!playersInfo) playersInfo = color === 'white' ? { white:{id:myId,name:me.name}, black:opponent } : { white:opponent, black:{id:myId,name:me.name} };
+  publishGame();
   gref.child('left').onDisconnect().set(myId);
   gref.child('left').on('value', s => { if (s.val() && s.val() !== myId && !S.winner) showModal('Соперник вышел', true); });
   gref.child('state').on('value', apply);
+  listenReq();
   $('chat').style.display = 'block'; $('msgs').innerHTML = '';
   gref.child('chat').limitToLast(50).on('child_added', s => addMsg(s.val()));
   showGame();
+}
+function watchGame(id, info) {
+  mode = 'spectator'; myColor = 'white'; viewFlip = false; HIST = []; gid = id; gref = db.ref('games/' + gid);
+  playersInfo = null;
+  gref.child('players').once('value').then(p => {
+    playersInfo = p.val();
+    if (playersInfo) opp = { ...playersInfo.black, ava: AV[playersInfo.black.id] || '' };
+    showGame();
+  });
+  gref.child('state').once('value').then(s => { const v = s.val(); if (v) { S = des(v); render(); } });
+  gref.child('state').on('value', apply);
+  $('chat').style.display = 'block'; $('msgs').innerHTML = '';
+  gref.child('chat').limitToLast(50).on('child_added', s => addMsg(s.val()));
+  toast('👀 Ты зритель: ' + info.white + ' — ' + info.black);
+  showGame();
+}
+function drawWatch(list) {
+  const box = $('watchList'); box.innerHTML = '';
+  const ids = Object.keys(list || {}).filter(id => Date.now() - (list[id].t || 0) < 3 * 60 * 60 * 1000);
+  if (!ids.length) { box.textContent = 'Сейчас игр нет'; return; }
+  for (const id of ids) {
+    const v = list[id];
+    const row = document.createElement('div'); row.className = 'pl';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = '⚪ ' + v.white + ' — ⚫ ' + v.black;
+    const btn = document.createElement('button'); btn.textContent = '👀 Смотреть'; btn.onclick = () => watchGame(id, v);
+    row.append(nm, btn); box.append(row);
+  }
 }
 function addMsg(m) {
   if (!m) return;
@@ -286,16 +440,19 @@ function sendMsg() {
   const t = $('chatIn').value.trim().slice(0, 200), now = Date.now();
   if (!t || !gref || now - lastSend < 700) return;
   lastSend = now; $('chatIn').value = '';
-  gref.child('chat').push({ id: myId, name: me.name, t });
+  gref.child('chat').push({ id: myId, name: me.name + (mode === 'spectator' ? ' 👀' : ''), t });
 }
 $('chatSend').onclick = sendMsg;
 $('chatIn').onkeydown = e => { if (e.key === 'Enter') sendMsg(); };
 function showGame() { $('lobby').style.display = 'none'; $('game').style.display = 'block'; render(); }
-function leave() { if (gref) { gref.child('left').set(myId); gref.child('state').off(); } location.reload(); }
+function leave() {
+  if (gref && mode === 'online') { gref.child('left').set(myId); if (gid && db) db.ref('publicGames/' + gid).remove(); }
+  location.reload();
+}
 
-// ===== БОТ: 0 слабый (случайный), 1 средний (2 хода вперёд), 2 сильный (alpha-beta, глубина 7) =====
+// ===== БОТ =====
 let level = 1, botColor = 'black', nodes = 0;
-const cl = x => ({ board: x.board.map(r => r.slice()), turn: x.turn, chain: x.chain && { ...x.chain }, winner: x.winner, last: null, n: x.n });
+const cl = x => ({ board: x.board.map(r => r.slice()), turn: x.turn, chain: x.chain && { ...x.chain }, winner: x.winner, last: null, n: x.n, score: x.score });
 function allSteps() { const out = []; for (const o of legal(S.turn)) for (const m of [...o.cp, ...o.mv]) out.push({ f: { r: o.r, c: o.c }, t: m }); return out; }
 function evalB(col) {
   let sc = 0;
@@ -335,19 +492,36 @@ function botPlay() {
   }
   move(pick.f, pick.t);
 }
-function botMaybe() { if (mode === 'bot' && !S.winner && S.turn === botColor) setTimeout(() => { if (mode === 'bot' && !S.winner && S.turn === botColor) botPlay(); }, 450); }
-function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; opp = { id: 'bot' + l, name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: AV['bot' + l] || '' }; startBoard(); showGame(); }
+function botMaybe() { if (mode === 'bot' && !S.winner && S.turn === botColor && !editing) setTimeout(() => { if (mode === 'bot' && !S.winner && S.turn === botColor) botPlay(); }, 450); }
+function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; viewFlip = false; opp = { id: 'bot' + l, name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: AV['bot' + l] || '' }; startBoard(false); showGame(); }
 document.querySelectorAll('.lv button').forEach(b => b.onclick = () => startBot(+b.dataset.l));
 
-// ===== ОТРИСОВКА =====
+// ===== ОТРИСОВКА + СТРЕЛКА =====
 function bar(el, p, col, active) {
   fillAva(el.children[0], p); el.children[1].textContent = p.name;
   el.children[2].textContent = '● ' + S.board.flat().filter(v => v && colOf(v) === col).length;
   el.classList.toggle('active', active && !S.winner);
 }
+function isFlipped() {
+  let base = (mode === 'online' && myColor === 'black');
+  return viewFlip ? !base : base;
+}
+function drawArrow(flip) {
+  const line = $('arrowLine');
+  if (!S.last || editing) { line.style.display = 'none'; return; }
+  const pt = (r, c) => { const dr = flip ? 7 - r : r, dc = flip ? 7 - c : c; return [(dc + .5) * 100, (dr + .5) * 100]; };
+  let [x1, y1] = pt(S.last.fr, S.last.fc), [x2, y2] = pt(S.last.r, S.last.c);
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  x1 += dx / len * 22; y1 += dy / len * 22; x2 -= dx / len * 30; y2 -= dy / len * 30;
+  line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+  line.style.display = '';
+}
 function render() {
-  const flip = mode === 'online' && myColor === 'black', el = $('board'); el.innerHTML = '';
-  const L = (!S.winner && (mode === 'local' || S.turn === myColor)) ? legal(S.turn) : [];
+  if (!S.board.length) return;
+  const flip = isFlipped(), el = $('board'); el.innerHTML = '';
+  const canMove = !editing && mode !== 'spectator' && !S.winner && (mode === 'local' || S.turn === myColor);
+  const L = canMove ? legal(S.turn) : [];
   const hl = new Map();
   if (sel) { const o = L.find(x => x.r === sel.r && x.c === sel.c); if (o) { o.cp.forEach(m => hl.set(m.r + '-' + m.c, 'cp')); o.mv.forEach(m => hl.set(m.r + '-' + m.c, 'mv')); } }
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
@@ -361,27 +535,40 @@ function render() {
     cell.onclick = () => onClick(r, c);
     el.appendChild(cell);
   }
+  drawArrow(flip);
   const names = { white: 'Белые', black: 'Чёрные' };
-  if (mode !== 'local') {
+  const sc = S.score || {white:0,black:0};
+  if (editing) $('status').textContent = '✏️ Редактор: тапай по клеткам, потом «Играть с этой позиции»';
+  else if (mode === 'spectator' && playersInfo) {
+    $('score').textContent = '👀 ' + playersInfo.white.name + '  ' + sc.white + ' — ' + sc.black + '  ' + playersInfo.black.name;
+    bar($('topBar'), {name: playersInfo.black.name, ava: AV[playersInfo.black.id]||''}, 'black', S.turn === 'black');
+    bar($('botBar'), {name: playersInfo.white.name, ava: AV[playersInfo.white.id]||''}, 'white', S.turn === 'white');
+    $('status').textContent = S.winner ? 'Победил: ' + (S.winner === 'white' ? playersInfo.white.name : playersInfo.black.name) : 'Ход: ' + names[S.turn];
+  } else if (mode !== 'local') {
     const oc = myColor === 'white' ? 'black' : 'white';
+    $('score').textContent = 'Счёт:  Ты ' + sc[myColor] + ' — ' + sc[oc] + ' Соперник';
     bar($('topBar'), opp, oc, S.turn === oc); bar($('botBar'), me, myColor, S.turn === myColor);
     $('status').textContent = S.winner ? '' : (S.turn === myColor ? 'Твой ход' : 'Ход соперника…');
   } else {
+    $('score').textContent = 'Счёт:  ⚪ Белые ' + sc.white + ' — ' + sc.black + ' Чёрные ⚫';
     bar($('topBar'), { name: 'Чёрные', ava: '' }, 'black', S.turn === 'black'); bar($('botBar'), { name: 'Белые', ava: '' }, 'white', S.turn === 'white');
     $('status').textContent = S.winner ? '' : 'Ход: ' + names[S.turn];
   }
-  $('restartBtn').style.display = mode !== 'online' || S.winner ? '' : 'none';
-  if (S.winner) showModal(mode !== 'local' ? (S.winner === myColor ? 'Ты победил!' : 'Ты проиграл') : 'Победили ' + names[S.winner].toLowerCase());
+  $('undoBtn').style.display = (mode === 'spectator' || editing) ? 'none' : '';
+  $('flipBtn').style.display = editing ? 'none' : '';
+  $('editBtn').style.display = mode === 'spectator' ? 'none' : '';
+  $('scoreResetBtn').style.display = mode === 'spectator' ? 'none' : '';
+  $('restartBtn').style.display = (mode === 'spectator' || (mode === 'online' && !S.winner)) ? 'none' : '';
+  if (S.winner && mode !== 'spectator' && !editing) showModal(mode !== 'local' ? (S.winner === myColor ? 'Ты победил!' : 'Ты проиграл') : 'Победили ' + names[S.winner].toLowerCase());
 }
 function showModal(t, noRestart) { $('mTitle').textContent = t; $('mRestart').style.display = noRestart ? 'none' : ''; $('modal').style.display = 'flex'; }
-function restart() { $('modal').style.display = 'none'; startBoard(); push(); render(); botMaybe(); }
+function restart() { $('modal').style.display = 'none'; $('editPanel').style.display = 'none'; startBoard(true); push(); render(); botMaybe(); }
 
-$('localBtn').onclick = () => { mode = 'local'; startBoard(); showGame(); };
+$('localBtn').onclick = () => { mode = 'local'; viewFlip = false; startBoard(false); showGame(); };
 $('restartBtn').onclick = $('mRestart').onclick = restart;
 $('leaveBtn').onclick = $('mLeave').onclick = leave;
 window.addEventListener('beforeunload', () => { if (gref && mode === 'online') gref.child('left').set(myId); });
 
-// ===== ПОДКЛЮЧЕНИЕ И СЧЁТЧИК ОНЛАЙНА =====
 if (hasFB) {
   firebase.initializeApp(FIREBASE_CONFIG); db = firebase.database();
   db.ref('.info/connected').on('value', s => {
@@ -396,9 +583,10 @@ if (hasFB) {
   });
   db.ref('presence').on('value', s => { PRES = s.val() || {}; $('onlineCount').textContent = Math.max(1, s.numChildren()); drawPlayers(); });
   db.ref('invites/' + myId).on('value', s => { INC = s.val() || {}; drawInvites(); });
+  db.ref('publicGames').on('value', s => drawWatch(s.val() || {}));
 } else {
   $('wsText').textContent = 'Онлайн не настроен (нужен Firebase config)'; $('plist').textContent = 'Онлайн недоступен — нужен Firebase config';
 }
 </script>
 </body>
-</html>
+</html> 

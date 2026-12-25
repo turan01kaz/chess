@@ -8,28 +8,70 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#24140b;color:#f3e4c6;font-family:Georgia,serif;display:flex;justify-content:center}
-.wrap{width:100%;max-width:640px;padding:14px}
+.wrap{width:100%;max-width:720px;padding:14px}
 h1{color:#e8b94a;margin:6px 0 12px}
 .card{background:rgba(255,255,255,.07);border:1px solid rgba(232,185,74,.25);border-radius:14px;padding:14px;margin:10px 0}
 input{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid #e8b94a;background:rgba(0,0,0,.3);color:#f3e4c6;width:100%;margin:4px 0}
 button{font:inherit;font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid #e8b94a;background:transparent;color:#f3e4c6;cursor:pointer}
 button.go{background:#e8b94a;color:#2a1709;font-weight:bold}
+button.danger{border-color:#e0584a;color:#ff9a8d}
 .row{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}
 .row .mid{flex:1;min-width:0}.row .nm{font-size:15px;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis}
 .ava{width:52px;height:52px;border-radius:50%;background:#6b4423 center/cover;border:2px solid #e8b94a;flex:none;display:flex;align-items:center;justify-content:center;font-size:22px}
-.btns{display:flex;gap:6px}.small{font-size:13px;opacity:.7}
-#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000d;padding:10px 18px;border-radius:20px;display:none}
+.btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.small{font-size:13px;opacity:.7}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.stat{background:rgba(0,0,0,.25);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:24px;color:#e8b94a}
+.line{display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid rgba(255,255,255,.1)}
+.line .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;background:#3ad16f;flex:none}.dot.busy{background:#e8b94a}
+#chatbox{max-height:220px;overflow-y:auto;background:rgba(0,0,0,.25);border-radius:10px;padding:8px;margin-top:8px;font-size:14px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.tools input{width:90px;margin:0}
+#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000d;padding:10px 18px;border-radius:20px;display:none;z-index:9}
 </style>
 </head>
 <body>
-<div class="wrap">
-<h1>Фото игроков</h1>
-<div id="panel">
-  <div class="card"><b>Боты</b><div class="small">Фото противников-ботов. Только https-ссылки на картинку.</div><div id="bots"></div></div>
-  <div class="card"><b>Игроки</b><div class="small">Последние 50 игроков, заходивших на сайт</div><div id="players"></div></div>
+<div id="login" style="position:fixed;inset:0;background:#24140b;display:flex;align-items:center;justify-content:center;z-index:20">
+  <div class="card" style="width:300px;text-align:center">
+    <b>🔒 Админка</b>
+    <input id="pw" type="password" inputmode="numeric" autocomplete="off" placeholder="Пароль" style="text-align:center;margin:12px 0">
+    <button class="go" id="pwBtn" style="width:100%">Войти</button>
+    <div class="small" id="pwErr" style="margin-top:8px;color:#ff9a8d"></div>
+  </div>
+</div>
+<div class="wrap" id="app" style="display:none">
+<h1>Админка · Шашки</h1>
+
+<div class="card"><b>📊 Статистика</b><div class="stats" id="stats"></div></div>
+
+<div class="card"><b>🟢 Сейчас онлайн</b><div class="small" id="onlineCnt"></div><div id="online"></div></div>
+
+<div class="card"><b>👀 Идущие партии</b>
+  <div class="small">Список из «live». «Чат» показывает переписку партии.</div>
+  <div id="live"></div>
+  <div id="chatWrap" style="display:none"><div style="margin-top:10px"><b id="chatTitle"></b> <button id="chatClose" style="padding:4px 10px;font-size:13px">закрыть</button></div><div id="chatbox"></div></div>
+</div>
+
+<div class="card"><b>🏆 Рейтинг</b><div class="small">Сброс удаляет рейтинг игрока, он начнёт заново с 1000.</div><div id="ratings"></div></div>
+
+<div class="card"><b>👤 Игроки</b>
+  <div class="small">Поиск по имени. Показаны самые свежие 50.</div>
+  <input id="search" type="text" placeholder="Поиск по имени…">
+  <div id="players"></div>
+</div>
+
+<div class="card"><b>🤖 Боты</b><div class="small">Фото противников-ботов. Только https-ссылки на картинку.</div><div id="bots"></div></div>
+
+<div class="card"><b>🧹 Уборка</b>
+  <div class="tools">Удалить игроков, не заходивших больше <input id="oldDays" type="number" min="1" value="60"> дней
+    <button class="danger" id="cleanOld">Удалить</button></div>
+  <div class="tools">Убрать зависшие партии старше <input id="oldMin" type="number" min="10" value="180"> мин
+    <button class="danger" id="cleanLive">Убрать</button></div>
+  <div class="small" style="margin-top:8px">Удаление необратимо. Админка не защищена паролем — не публикуйте адрес этой страницы.</div>
 </div>
 </div>
 <div id="msg"></div>
+
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
@@ -43,41 +85,161 @@ firebase.initializeApp({
   appId: "1:178467445142:web:6c4c225965b814ea6de5b7"
 });
 const db = firebase.database(), $ = id => document.getElementById(id);
-let AV = {}, PR = {}, started = false;
-function msg(t) { const e = $('msg'); e.textContent = t; e.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => e.style.display = 'none', 2200); }
+let AV = {}, PR = {}, PRS = {}, LV = {}, RT = {}, chatRef = null;
+function msg(t) { const e = $('msg'); e.textContent = t; e.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => e.style.display = 'none', 2400); }
+const fail = () => msg('Не получилось: проверь правила базы');
+const ok = t => () => msg(t);
+const ago = t => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'только что' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.round(m / 60) + ' ч назад' : Math.round(m / 1440) + ' дн назад'; };
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const nameOf = id => (PR[id] && PR[id].name) || (PRS[id] && PRS[id].name) || (RT[id] && RT[id].name) || id;
+
 function start() {
-  if (started) return; started = true;
   db.ref('avatars').on('value', s => { AV = s.val() || {}; draw(); });
-  db.ref('profiles').orderByChild('t').limitToLast(50).on('value', s => { PR = {}; s.forEach(c => { PR[c.key] = c.val(); }); draw(); });
+  db.ref('profiles').on('value', s => { PR = s.val() || {}; draw(); });
+  db.ref('presence').on('value', s => { PRS = s.val() || {}; draw(); });
+  db.ref('live').on('value', s => { LV = s.val() || {}; draw(); });
+  db.ref('ratings').on('value', s => { RT = s.val() || {}; draw(); });
 }
-function row(key, label) {
-  const d = document.createElement('div'); d.className = 'row';
-  const a = document.createElement('div'); a.className = 'ava';
-  const url = AV[key] || '';
+
+function drawStats() {
+  const ids = Object.keys(PR), now = Date.now();
+  const day = ids.filter(i => now - (PR[i].t || 0) < 86400000).length;
+  const rs = Object.values(RT), avg = rs.length ? Math.round(rs.reduce((a, r) => a + (r.elo || 0), 0) / rs.length) : '—';
+  const games = Math.round(rs.reduce((a, r) => a + (r.w || 0) + (r.l || 0) + (r.d || 0), 0) / 2);
+  const data = [['Игроков всего', ids.length], ['За 24 часа', day], ['Онлайн', Object.keys(PRS).length], ['Играют сейчас', Object.keys(LV).length], ['Сыграно партий', games], ['Средний рейтинг', avg]];
+  const b = $('stats'); b.innerHTML = '';
+  data.forEach(([k, v]) => { const d = el('div', 'stat'); d.append(el('b', '', v), el('span', 'small', k)); b.append(d); });
+}
+
+function drawOnline() {
+  const ids = Object.keys(PRS), b = $('online'); b.innerHTML = '';
+  $('onlineCnt').textContent = 'Всего: ' + ids.length;
+  if (!ids.length) { b.append(el('div', 'small', 'Никого нет')); return; }
+  ids.forEach(id => {
+    const l = el('div', 'line'), d = el('div', 'dot' + (PRS[id].busy ? ' busy' : ''));
+    l.append(d, el('div', 'nm', (PRS[id].name || 'Игрок') + ' · ' + id.slice(-4)), el('span', 'small', PRS[id].busy ? 'в игре' : 'свободен'));
+    b.append(l);
+  });
+}
+
+function showChat(gid) {
+  if (chatRef) chatRef.off();
+  $('chatWrap').style.display = 'block'; $('chatTitle').textContent = 'Чат партии'; const box = $('chatbox'); box.innerHTML = '';
+  chatRef = db.ref('games/' + gid + '/chat').limitToLast(100);
+  chatRef.on('child_added', s => { const m = s.val() || {}; const d = el('div', '', ''); const n = el('b', '', String(m.name || '?').slice(0, 16) + ': '); d.append(n, document.createTextNode(String(m.t || '').slice(0, 200))); box.append(d); box.scrollTop = box.scrollHeight; }, fail);
+  setTimeout(() => { if (!box.children.length) box.textContent = 'Сообщений пока нет'; }, 800);
+}
+
+function drawLive() {
+  const ids = Object.keys(LV), b = $('live'); b.innerHTML = '';
+  if (!ids.length) { b.append(el('div', 'small', 'Сейчас никто не играет')); return; }
+  ids.forEach(g => {
+    const v = LV[g], l = el('div', 'line');
+    l.append(el('div', 'nm', String(v.w || '?') + ' ⚔ ' + String(v.b || '?') + ' · ' + ago(v.t)));
+    const c = el('button', '', '💬 Чат'); c.onclick = () => showChat(g);
+    const r = el('button', 'danger', 'Убрать'); r.title = 'Убрать из списка зрителей'; r.onclick = () => { if (confirm('Убрать партию из списка?')) db.ref('live/' + g).remove().then(ok('Убрано')).catch(fail); };
+    l.append(c, r); b.append(l);
+  });
+}
+
+function drawRatings() {
+  const b = $('ratings'); b.innerHTML = '';
+  const list = Object.entries(RT).sort((x, y) => (y[1].elo || 0) - (x[1].elo || 0)).slice(0, 50);
+  if (!list.length) { b.append(el('div', 'small', 'Рейтингов пока нет')); return; }
+  list.forEach(([id, v], i) => {
+    const l = el('div', 'line');
+    l.append(el('div', 'nm', (i + 1) + '. ' + (v.name || 'Игрок') + ' · ' + id.slice(-4)), el('span', 'small', v.elo + ' · ' + v.w + '/' + v.l + '/' + v.d));
+    const r = el('button', 'danger', 'Сбросить');
+    r.onclick = () => { if (confirm('Сбросить рейтинг игрока ' + (v.name || id) + '?')) db.ref('ratings/' + id).remove().then(ok('Рейтинг сброшен')).catch(fail); };
+    l.append(r); b.append(l);
+  });
+}
+
+function delPlayer(id) {
+  return Promise.all(['profiles', 'ratings', 'avatars', 'presence'].map(n => db.ref(n + '/' + id).remove()));
+}
+function rename(id, name) {
+  name = name.trim().slice(0, 16);
+  if (!name) return msg('Имя не может быть пустым');
+  const p = [db.ref('profiles/' + id + '/name').set(name)];
+  if (RT[id]) p.push(db.ref('ratings/' + id + '/name').set(name));
+  if (PRS[id]) p.push(db.ref('presence/' + id + '/name').set(name));
+  Promise.all(p).then(ok('Имя изменено')).catch(fail);
+}
+
+function row(key, label, opts) {
+  opts = opts || {};
+  const d = el('div', 'row'), a = el('div', 'ava'), url = AV[key] || '';
   if (/^https?:\/\//i.test(url)) a.style.backgroundImage = 'url(' + JSON.stringify(url) + ')'; else a.textContent = (label || '?')[0].toUpperCase();
-  const mid = document.createElement('div'); mid.className = 'mid';
-  const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = label;
-  const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'https://... ссылка на фото'; inp.value = url;
+  const mid = el('div', 'mid'), nm = el('div', 'nm', label);
+  if (opts.sub) nm.append(el('div', 'small', opts.sub));
+  const inp = el('input'); inp.type = 'text'; inp.placeholder = 'https://... ссылка на фото'; inp.value = url;
   mid.append(nm, inp);
-  const btns = document.createElement('div'); btns.className = 'btns';
-  const save = document.createElement('button'); save.className = 'go'; save.textContent = 'Сохранить';
-  const clr = document.createElement('button'); clr.textContent = '✕'; clr.title = 'Убрать фото';
+  const btns = el('div', 'btns'), save = el('button', 'go', 'Сохранить'), clr = el('button', '', '✕'); clr.title = 'Убрать фото';
   const put = v => {
     if (v && !/^https:\/\//i.test(v)) return msg('Нужна ссылка, начинающаяся с https://');
-    (v ? db.ref('avatars/' + key).set(v) : db.ref('avatars/' + key).remove()).then(() => msg('Сохранено')).catch(() => msg('Не сохранилось: проверь правила базы'));
+    (v ? db.ref('avatars/' + key).set(v) : db.ref('avatars/' + key).remove()).then(ok('Сохранено')).catch(fail);
   };
-  save.onclick = () => put(inp.value.trim());
-  clr.onclick = () => { inp.value = ''; put(''); };
-  btns.append(save, clr); d.append(a, mid, btns); return d;
+  save.onclick = () => put(inp.value.trim()); clr.onclick = () => { inp.value = ''; put(''); };
+  btns.append(save, clr);
+  if (opts.player) {
+    const rn = el('button', '', '✏️ Имя'); rn.onclick = () => { const n = prompt('Новое имя (до 16 символов):', PR[key] && PR[key].name || ''); if (n !== null) rename(key, n); };
+    const dl = el('button', 'danger', '🗑 Удалить'); dl.onclick = () => { if (confirm('Удалить игрока ' + label + ' полностью (профиль, рейтинг, фото)?')) delPlayer(key).then(ok('Игрок удалён')).catch(fail); };
+    btns.append(rn, dl);
+  }
+  d.append(a, mid, btns); return d;
 }
-function draw() {
+
+function drawPlayers() {
+  const q = $('search').value.trim().toLowerCase(), p = $('players'); p.innerHTML = '';
+  let list = Object.entries(PR).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
+  if (q) list = list.filter(([, v]) => String(v.name || '').toLowerCase().includes(q)); else list = list.slice(0, 50);
+  list.forEach(([id, v]) => p.append(row(id, (v.name || 'Игрок') + ' · ' + id.slice(-4), { player: true, sub: 'заходил: ' + ago(v.t) })));
+  if (!list.length) p.append(el('div', 'small', q ? 'Не найдено' : 'Пока никто не заходил'));
+}
+
+function drawBots() {
   const b = $('bots'); b.innerHTML = '';
   ['Бот · слабый', 'Бот · средний', 'Бот · сильный'].forEach((n, i) => b.append(row('bot' + i, n)));
-  const p = $('players'); p.innerHTML = '';
-  Object.entries(PR).sort((x, y) => (y[1].t || 0) - (x[1].t || 0)).forEach(([id, v]) => p.append(row(id, (v.name || 'Игрок') + ' · ' + id.slice(-4))));
-  if (!Object.keys(PR).length) p.textContent = 'Пока никто не заходил';
 }
-start();
+
+function draw() {
+  drawStats(); drawOnline(); drawLive(); drawRatings();
+  const a = document.activeElement, typing = a && a.tagName === 'INPUT' && a.id !== 'search';
+  if (!typing) { drawBots(); drawPlayers(); }
+}
+
+$('search').oninput = drawPlayers;
+$('chatClose').onclick = () => { if (chatRef) chatRef.off(); chatRef = null; $('chatWrap').style.display = 'none'; };
+$('cleanOld').onclick = () => {
+  const days = +$('oldDays').value; if (!(days >= 1)) return msg('Укажите число дней');
+  const lim = Date.now() - days * 86400000, ids = Object.keys(PR).filter(i => (PR[i].t || 0) < lim);
+  if (!ids.length) return msg('Таких игроков нет');
+  if (confirm('Удалить игроков: ' + ids.length + ' (профиль, рейтинг, фото)?')) Promise.all(ids.map(delPlayer)).then(ok('Удалено: ' + ids.length)).catch(fail);
+};
+$('cleanLive').onclick = () => {
+  const m = +$('oldMin').value; if (!(m >= 10)) return msg('Минимум 10 минут');
+  const lim = Date.now() - m * 60000, ids = Object.keys(LV).filter(g => (LV[g].t || 0) < lim);
+  if (!ids.length) return msg('Зависших партий нет');
+  if (confirm('Убрать партий: ' + ids.length + ' (из списка и из базы)?')) Promise.all(ids.map(g => Promise.all([db.ref('live/' + g).remove(), db.ref('games/' + g).remove()]))).then(ok('Убрано: ' + ids.length)).catch(fail);
+};
+const PASS = '0101';
+let tries = 0, lockUntil = 0;
+function unlock() {
+  $('login').style.display = 'none'; $('app').style.display = 'block';
+  sessionStorage.setItem('adm', '1'); start();
+}
+function tryLogin() {
+  if (Date.now() < lockUntil) { $('pwErr').textContent = 'Подождите ' + Math.ceil((lockUntil - Date.now()) / 1000) + ' с'; return; }
+  if ($('pw').value === PASS) return unlock();
+  tries++; $('pw').value = '';
+  if (tries >= 5) { tries = 0; lockUntil = Date.now() + 30000; $('pwErr').textContent = 'Слишком много попыток. Подождите 30 секунд'; }
+  else $('pwErr').textContent = 'Неверный пароль';
+}
+$('pwBtn').onclick = tryLogin;
+$('pw').onkeydown = e => { if (e.key === 'Enter') tryLogin(); };
+if (sessionStorage.getItem('adm') === '1') unlock(); else $('pw').focus();
 </script>
 </body>
 </html>
+

@@ -88,7 +88,7 @@ input{user-select:text;-webkit-user-select:text}
   <div class="card"><div id="myAva" class="ava big"></div><input id="nameInput" type="text" maxlength="16" placeholder="Твоё имя"><br><br></div>
   <div class="card"><b>Игроки онлайн</b><div id="inv"></div><div id="plist" class="small" style="margin-top:8px">Загрузка…</div><div id="sent" class="small" style="margin-top:8px"></div><button id="cancelInv" style="display:none">Отменить приглашение</button></div>
   <div class="card"><b>👀 Сейчас играют</b><div id="livelist" class="small" style="margin-top:8px">Загрузка…</div></div>
-  <div class="card"><b>🏆 Рейтинг клуба</b><div class="small">ЭЛО · победы/поражения/ничьи</div><div id="rank" class="small" style="margin-top:8px">Загрузка…</div></div>
+  <div class="card"><b>🏆 Рейтинг клуба</b><div class="small">ЭЛО · победы:поражения</div><div id="rank" class="small" style="margin-top:8px">Загрузка…</div></div>
   <div class="card"><button id="localBtn">Вдвоём на одном телефоне</button></div>
   <div class="card"><b>Игра с ботом</b><div class="lv"><button data-l="0">Слабый</button><button data-l="1">Средний</button><button data-l="2">Сильный</button></div></div>
 </div>
@@ -106,7 +106,7 @@ input{user-select:text;-webkit-user-select:text}
 </div>
 </div>
 <div id="modal"><div class="box"><h2 id="mTitle"></h2><button id="mRestart" class="big">🔄 Реванш</button><button id="mLeave">В меню</button></div></div>
-<div id="nameModal"><div class="box"><h2>Добро пожаловать!</h2><p>Введите своё имя</p><input id="nameFirst" type="text" maxlength="16" placeholder="Например, Алибек" autocomplete="nickname"><button id="nameOk" class="big">ОК</button></div></div>
+<div id="nameModal"><div class="box"><h2>Добро пожаловать!</h2><p>Введите своё имя</p><input id="nameFirst" type="text" maxlength="16" placeholder="Введите своё имя" autocomplete="nickname"><button id="nameOk" class="big">ОК</button></div></div>
 <div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -122,19 +122,17 @@ let HIST=[],viewFlip=false,reqSent=null,lastSwapT=0;
 const isFlip=()=>mode==='local'?viewFlip:myColor==='black';
 let mode='local',myColor='white',gid=null,gref=null,opp={name:'Соперник',ava:''},sel=null;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',1600);}
-const okAva=u=>/^(https?:\/\/|data:image\/)/i.test(u||'');
+const okAva=u=>/^(https?:\/\/|data:[STRIPPED]
 function fillAva(el,p){const ok=okAva(p.ava);el.style.backgroundImage=ok?`url(${JSON.stringify(p.ava)})`:'';el.textContent=ok?'':(p.name||'?')[0].toUpperCase();}
 let AV={};
 $('nameInput').value=me.name;
 $('nameInput').oninput=e=>{me.name=e.target.value.trim().slice(0,16)||'Игрок';localStorage.pname=me.name;fillAva($('myAva'),me);};
 $('nameInput').onchange=()=>{if(db){db.ref('profiles/'+myId).set({name:me.name,t:Date.now()});db.ref('presence/'+myId+'/name').set(me.name);}};
 fillAva($('myAva'),me);
-// ===== ПЕРВЫЙ ВХОД: окно «Введите своё имя» =====
 function saveName(n){me.name=n;localStorage.pname=n;$('nameInput').value=n;fillAva($('myAva'),me);if(db){db.ref('profiles/'+myId).set({name:n,t:Date.now()});db.ref('presence/'+myId+'/name').set(n);}}
 if(!localStorage.pname){$('nameModal').style.display='flex';setTimeout(()=>$('nameFirst').focus(),50);}
 $('nameOk').onclick=()=>{const n=$('nameFirst').value.trim().slice(0,16);if(!n)return toast('Введите имя');saveName(n);$('nameModal').style.display='none';};
 $('nameFirst').onkeydown=e=>{if(e.key==='Enter')$('nameOk').click();};
-// ===== ПРАВИЛА =====
 const D=[[-1,-1],[-1,1],[1,-1],[1,1]];
 const In=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
 const colOf=v=>v===1||v===3?'white':'black';
@@ -185,7 +183,7 @@ $('flipBtn').onclick=()=>{if(S.winner)return;if(mode==='online')askReq('swap');e
 $('rAcc').onclick=()=>gref.child('req').update({ok:true});$('rNo').onclick=()=>gref.child('req').remove();
 let rated=false,oppElo=1000,drawSent=false;
 function rate(){if(rated||!db)return;rated=true;const res=S.winner==='draw'?.5:S.winner===myColor?1:0;db.ref('ratings/'+myId).transaction(c=>{c=c||{elo:1000,w:0,l:0,d:0};const ex=1/(1+Math.pow(10,(oppElo-c.elo)/400));return{name:me.name,elo:Math.round(c.elo+32*(res-ex)),w:c.w+(res===1?1:0),l:c.l+(res===0?1:0),d:c.d+(res===.5?1:0)};});}
-function drawRank(a){const b=$('rank');b.innerHTML='';if(!a.length){b.textContent='Пока нет сыгранных партий';return;}a.forEach((v,i)=>{const d=document.createElement('div');d.className='pl';const n=document.createElement('div');n.className='nm';n.textContent=(i+1)+'. '+String(v.name||'?').slice(0,16);const e=document.createElement('div');e.textContent=v.elo+' · '+v.w+'/'+v.l+'/'+v.d;d.append(n,e);b.append(d);});}
+function drawRank(a){const b=$('rank');b.innerHTML='';if(!a.length){b.textContent='Пока нет сыгранных партий';return;}a.forEach((v,i)=>{const d=document.createElement('div');d.className='pl';const n=document.createElement('div');n.className='nm';n.textContent=(i+1)+'. '+String(v.name||'?').slice(0,16);const e=document.createElement('div');e.textContent=v.elo+' · '+(v.w||0)+':'+(v.l||0);d.append(n,e);b.append(d);});}
 function hint(){if(mode==='online'||S.winner||(mode==='bot'&&S.turn!==myColor))return;const col=S.turn,steps=allSteps();if(!steps.length)return;const base=S;let best=-1e9,pick=steps[0];nodes=0;for(const m of steps){S=cl(base);applyStep(m.f,m.t);const v=search(4-(S.chain?0:1),best-.01,1e9,col);S=base;if(v>best){best=v;pick=m;}}HINT=pick;drawArrows();}
 $('hintBtn').onclick=hint;
 function resign(){if(S.winner||mode==='local'||!confirm('Сдаться?'))return;S.winner=myColor==='white'?'black':'white';S.n++;push();render();}
@@ -210,4 +208,4 @@ window.addEventListener('beforeunload',()=>{if(gref&&mode==='online'){saveSess()
 if(hasFB){firebase.initializeApp(FIREBASE_CONFIG);db=firebase.database();db.ref('.info/connected').on('value',s=>{const on=!!s.val();$('wsDot').className=$('wsDot2').className='dot '+(on?'on':'off');$('wsText').textContent=on?'В сети':'Нет соединения…';if(on){const p=db.ref('presence/'+myId);p.onDisconnect().remove();p.set({name:me.name,busy:mode==='online'});db.ref('profiles/'+myId).set({name:me.name,t:Date.now()});if(!resumed){resumed=true;tryResume();}}});db.ref('avatars').on('value',s=>{AV=s.val()||{};me.ava=AV[myId]||'';if(opp.id)opp.ava=AV[opp.id]||'';if(WP.white){WP.white.ava=AV[WP.white.id]||'';WP.black.ava=AV[WP.black.id]||'';}fillAva($('myAva'),me);drawPlayers();if($('game').style.display==='block')render();});db.ref('presence').on('value',s=>{PRES=s.val()||{};$('onlineCount').textContent=$('onlineCount2').textContent=Math.max(1,s.numChildren());drawPlayers();});db.ref('live').on('value',s=>{LIVE=s.val()||{};drawLive();},()=>{$('livelist').textContent='Недоступно: обновите правила Firebase';});db.ref('invites/'+myId).on('value',s=>{INC=s.val()||{};drawInvites();});db.ref('ratings').orderByChild('elo').limitToLast(20).on('value',sn=>{const a=[];sn.forEach(c=>{a.push(c.val());});drawRank(a.reverse());});}else{$('wsText').textContent='Онлайн не настроен (нужен Firebase config)';$('plist').textContent='Онлайн недоступен — нужен Firebase config';}
 </script>
 </body>
-</html> 
+</html>

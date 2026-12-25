@@ -69,7 +69,8 @@ input{user-select:text;-webkit-user-select:text}
 #frame{flex:none;padding:6px;width:100%}
 #bwrap{width:clamp(240px,calc(100dvh - 300px),100%);margin:0 auto;aspect-ratio:1/1}
 #board{width:100%;height:100%}
-.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:4px 0;flex-shrink:0}
+.tools{display:flex;gap:5px;margin:4px 0;flex-shrink:0}
+.tools.t2 #leaveBtn{flex:2;font-size:15px;font-weight:bold;padding:12px 2px}
 .tools button{width:auto;max-width:none;margin:0;padding:8px 2px;font-size:12.5px;border-radius:10px;white-space:nowrap}
 #chat{flex:0 0 auto;flex-direction:column;margin:4px 0;padding:8px;max-height:132px}
 #msgs{height:58px;min-height:40px;margin-bottom:6px}
@@ -92,6 +93,7 @@ input{user-select:text;-webkit-user-select:text}
     <div id="sent" class="small" style="margin-top:8px"></div>
     <button id="cancelInv" style="display:none">Отменить приглашение</button>
   </div>
+  <div class="card"><b>👀 Сейчас играют</b><div id="livelist" class="small" style="margin-top:8px">Загрузка…</div></div>
   <div class="card"><b>🏆 Рейтинг клуба</b><div class="small">ЭЛО · победы/поражения/ничьи</div><div id="rank" class="small" style="margin-top:8px">Загрузка…</div></div>
   <div class="card"><button id="localBtn">Вдвоём на одном телефоне</button></div>
   <div class="card"><b>Игра с ботом</b><div class="lv"><button data-l="0">Слабый</button><button data-l="1">Средний</button><button data-l="2">Сильный</button></div></div>
@@ -106,8 +108,10 @@ input{user-select:text;-webkit-user-select:text}
   <div id="frame"><div id="bwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
   <div id="botBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div></div>
   <div class="tools">
-    <button id="undoBtn">↩️ Назад</button><button id="flipBtn">🔄 Перевернуть</button><button id="hintBtn">💡 Подсказка</button><button id="drawBtn">🤝 Ничья</button>
-    <button id="resBtn">🏳 Сдаться</button><button id="restartBtn">Заново</button><button id="leaveBtn">Выйти</button>
+    <button id="drawBtn">🤝 Ничья</button><button id="resBtn">🏳 Сдаться</button><button id="hintBtn">💡 Подсказка</button><button id="restartBtn">Заново</button>
+  </div>
+  <div class="tools t2">
+    <button id="leaveBtn">🚪 Выйти</button><button id="flipBtn">🔄 Перевернуть</button><button id="undoBtn">↩️ Назад</button>
   </div>
   <div id="chat" class="card"><div id="msgs"></div><div class="row"><input id="chatIn" type="text" maxlength="200" placeholder="Сообщение…" autocomplete="off"><button id="chatSend" class="big" aria-label="Отправить">➤</button></div></div>
 </div>
@@ -186,6 +190,7 @@ function legal(col) {
 }
 
 function onClick(r, c) {
+  if (mode === 'watch') return;
   if (S.winner || (mode !== 'local' && S.turn !== myColor)) return;
   const L = legal(S.turn);
   if (sel) {
@@ -288,7 +293,7 @@ function acceptInv(from, name) {
     .then(s => {
       const v = s.val();
       if (!v || v.gid) { gr.remove(); toast('Приглашение уже недействительно'); return; }
-      return r.update({ gid: g }).then(() => { gid = g; gref = gr; enter('black', { id: from, name }); });
+      return r.update({ gid: g }).then(() => { gid = g; gref = gr; db.ref('live/' + g).set({ w: name, b: me.name, wi: from, bi: myId, t: Date.now() }).catch(e => console.error('live write failed:', e)); enter('black', { id: from, name }); });
     });
 }
 function enter(color, opponent) {
@@ -331,7 +336,7 @@ function addMsg(m) {
 let lastSend = 0;
 function sendMsg() {
   const t = $('chatIn').value.trim().slice(0, 200), now = Date.now();
-  if (!t || !gref || now - lastSend < 700) return;
+  if (!t || !gref || mode === 'watch' || now - lastSend < 700) return;
   lastSend = now; $('chatIn').value = '';
   gref.child('chat').push({ id: myId, name: me.name, t });
 }
@@ -340,7 +345,8 @@ $('chatIn').onkeydown = e => { if (e.key === 'Enter') sendMsg(); };
 function showGame() { document.body.classList.add('ingame'); $('lobby').style.display = 'none'; $('game').style.display = 'block'; render(); }
 function leave() {
   localStorage.removeItem('sess');
-  if (!gref) return location.reload();
+  if (mode === 'watch' || !gref) return location.reload();
+  if (mode === 'online' && gid && db) db.ref('live/' + gid).remove().catch(() => {});
   if (mode === 'online' && !S.winner) { S.winner = myColor === 'white' ? 'black' : 'white'; S.n++; gref.child('state').set(ser()); }
   gref.child('state').off(); gref.child('left').off(); setTimeout(() => location.reload(), 2500);
   gref.child('left').once('value')
@@ -421,7 +427,13 @@ function doUndo() {
   S = cl(t); S.n = n; S.ut = t.n; sel = null; push(); S.ut = 0; clearArrows(); render(); botMaybe();
 }
 function doSwap() { myColor = myColor === 'white' ? 'black' : 'white'; sel = null; saveSess(); render(); toast('Цвета поменялись'); }
-function askReq(type) { if (reqSent || S.winner || !gref) return; gref.child('req').set({ type, from: myId, t: Date.now() }); reqSent = type; toast('Запрос отправлен'); }
+function askReq(type) {
+  if (reqSent || S.winner || !gref) return;
+  reqSent = type;
+  gref.child('req').set({ type, from: myId, t: Date.now() })
+    .then(() => toast('Запрос отправлен'))
+    .catch(e => { console.error('req write failed:', e); reqSent = null; toast('Не отправлено: проверьте правила Firebase'); });
+}
 $('undoBtn').onclick = () => { if (S.winner) return; if (mode === 'online') { if (undoTarget() < 0) return toast('Нечего отменять'); askReq('undo'); } else doUndo(); };
 $('flipBtn').onclick = () => {
   if (S.winner) return;
@@ -467,6 +479,39 @@ $('drawBtn').onclick = () => { if (mode !== 'online' || S.winner || !gref) retur
 $('dAcc').onclick = () => { S.winner = 'draw'; S.n++; push(); gref.child('draw').remove(); render(); };
 $('dNo').onclick = () => gref.child('draw').remove();
 
+// ===== ЗРИТЕЛИ: смотреть чужую партию (только просмотр) =====
+let LIVE = {}, WP = {};
+function drawLive() {
+  const box = $('livelist'); box.innerHTML = '';
+  const ids = Object.keys(LIVE).filter(g => LIVE[g] && Date.now() - (LIVE[g].t || 0) < 10800000);
+  if (!ids.length) { box.textContent = 'Сейчас никто не играет'; return; }
+  for (const g of ids) {
+    const v = LIVE[g], row = document.createElement('div'); row.className = 'pl';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = String(v.w || '?').slice(0, 16) + ' ⚔ ' + String(v.b || '?').slice(0, 16);
+    const btn = document.createElement('button'); btn.textContent = '👀 Смотреть'; btn.onclick = () => watch(g);
+    row.append(nm, btn); box.append(row);
+  }
+}
+function watch(g) {
+  if (!db) return;
+  const gr = db.ref('games/' + g);
+  gr.once('value').then(sn => {
+    const v = sn.val();
+    if (!v || !v.state || !v.players || v.state.winner) { toast('Партия уже закончилась'); db.ref('live/' + g).remove().catch(() => {}); return; }
+    mode = 'watch'; gid = g; gref = gr; myColor = 'white'; cancelInvite();
+    WP = { white: { id: v.players.white.id, name: v.players.white.name, ava: AV[v.players.white.id] || '' }, black: { id: v.players.black.id, name: v.players.black.name, ava: AV[v.players.black.id] || '' } };
+    db.ref('presence/' + myId + '/busy').set(true);
+    startBoard(); S.n = 0;
+    gref.child('state').on('value', s => {
+      if (!s.exists()) { if (!S.winner) { S.winner = 'draw'; showModal('Партия закончилась', true); } return; }
+      apply(s);
+    });
+    $('chat').style.display = 'flex'; $('msgs').innerHTML = ''; document.querySelector('#chat .row').style.display = 'none';
+    gref.child('chat').limitToLast(50).on('child_added', c => addMsg(c.val()));
+    showGame();
+  }).catch(() => toast('Не удалось открыть партию'));
+}
+
 // ===== ПЕРЕПОДКЛЮЧЕНИЕ: партия сохраняется 10 минут =====
 let waitT = null, resumed = false;
 function saveSess() { if (mode === 'online' && gid && !S.winner) localStorage.sess = JSON.stringify({ gid, color: myColor, opp: { id: opp.id, name: opp.name }, t: Date.now() }); }
@@ -489,7 +534,7 @@ function bar(el, p, col, active) {
 }
 function render() {
   const flip = isFlip(), el = $('board'); el.innerHTML = '';
-  const L = (!S.winner && (mode === 'local' || S.turn === myColor)) ? legal(S.turn) : [];
+  const L = (!S.winner && mode !== 'watch' && (mode === 'local' || S.turn === myColor)) ? legal(S.turn) : [];
   const hl = new Map();
   if (sel) { const o = L.find(x => x.r === sel.r && x.c === sel.c); if (o) { o.cp.forEach(m => hl.set(m.r + '-' + m.c, 'cp')); o.mv.forEach(m => hl.set(m.r + '-' + m.c, 'mv')); } }
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
@@ -504,7 +549,10 @@ function render() {
     el.appendChild(cell);
   }
   const names = { white: 'Белые', black: 'Чёрные' };
-  if (mode !== 'local') {
+  if (mode === 'watch') {
+    bar($('topBar'), WP.black, 'black', S.turn === 'black'); bar($('botBar'), WP.white, 'white', S.turn === 'white');
+    $('status').textContent = S.winner ? '' : '👀 Ход: ' + names[S.turn];
+  } else if (mode !== 'local') {
     const oc = myColor === 'white' ? 'black' : 'white';
     bar($('topBar'), opp, oc, S.turn === oc); bar($('botBar'), me, myColor, S.turn === myColor);
     $('status').textContent = S.winner ? '' : (S.turn === myColor ? 'Твой ход' : 'Ход соперника…');
@@ -518,10 +566,11 @@ function render() {
   $('undoBtn').style.display = $('flipBtn').style.display = S.winner ? 'none' : '';
   $('hintBtn').style.display = mode !== 'online' && !S.winner ? '' : 'none';
   $('resBtn').style.display = mode !== 'local' && !S.winner ? '' : 'none';
+  if (mode === 'watch') ['restartBtn', 'undoBtn', 'flipBtn', 'hintBtn', 'resBtn', 'drawBtn'].forEach(id => $(id).style.display = 'none');
   if (S.winner) {
     $('drawBox').style.display = 'none';
-    showModal(S.winner === 'draw' ? 'Ничья' : mode !== 'local' ? (S.winner === myColor ? 'Ты победил!' : 'Ты проиграл') : 'Победили ' + (S.winner === 'white' ? 'белые' : 'чёрные'));
-    if (mode === 'online') { localStorage.removeItem('sess'); rate(); }
+    showModal(S.winner === 'draw' ? 'Ничья' : mode !== 'local' && mode !== 'watch' ? (S.winner === myColor ? 'Ты победил!' : 'Ты проиграл') : 'Победили ' + (S.winner === 'white' ? 'белые' : 'чёрные'), mode === 'watch');
+    if (mode === 'online') { localStorage.removeItem('sess'); rate(); if (gid && db) db.ref('live/' + gid).remove().catch(() => {}); }
   } else { $('modal').style.display = 'none'; rated = false; }
 }
 function showModal(t, noRestart) { $('mTitle').textContent = t; $('mRestart').style.display = noRestart ? 'none' : ''; $('modal').style.display = 'flex'; }
@@ -542,10 +591,11 @@ if (hasFB) {
     if (on) { const p = db.ref('presence/' + myId); p.onDisconnect().remove(); p.set({ name: me.name, busy: mode === 'online' }); db.ref('profiles/' + myId).set({ name: me.name, t: Date.now() }); if (!resumed) { resumed = true; tryResume(); } }
   });
   db.ref('avatars').on('value', s => {
-    AV = s.val() || {}; me.ava = AV[myId] || ''; if (opp.id) opp.ava = AV[opp.id] || '';
+    AV = s.val() || {}; me.ava = AV[myId] || ''; if (opp.id) opp.ava = AV[opp.id] || ''; if (WP.white) { WP.white.ava = AV[WP.white.id] || ''; WP.black.ava = AV[WP.black.id] || ''; }
     fillAva($('myAva'), me); drawPlayers(); if ($('game').style.display === 'block') render();
   });
   db.ref('presence').on('value', s => { PRES = s.val() || {}; $('onlineCount').textContent = $('onlineCount2').textContent = Math.max(1, s.numChildren()); drawPlayers(); });
+  db.ref('live').on('value', s => { LIVE = s.val() || {}; drawLive(); }, () => { $('livelist').textContent = 'Недоступно: обновите правила Firebase'; });
   db.ref('invites/' + myId).on('value', s => { INC = s.val() || {}; drawInvites(); });
   db.ref('ratings').orderByChild('elo').limitToLast(20).on('value', sn => { const a = []; sn.forEach(c => { a.push(c.val()); }); drawRank(a.reverse()); });
 } else {

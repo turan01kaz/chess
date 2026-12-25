@@ -122,7 +122,7 @@ let HIST=[],viewFlip=false,reqSent=null,lastSwapT=0;
 const isFlip=()=>mode==='local'?viewFlip:myColor==='black';
 let mode='local',myColor='white',gid=null,gref=null,opp={name:'Соперник',ava:''},sel=null;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',1600);}
-const okAva=u=>/^(https?:\/\/|data:[STRIPPED]
+const okAva=u=>/^(https?:\/\/|data:image\/)/.test(u||'');
 function fillAva(el,p){const ok=okAva(p.ava);el.style.backgroundImage=ok?`url(${JSON.stringify(p.ava)})`:'';el.textContent=ok?'':(p.name||'?')[0].toUpperCase();}
 let AV={};
 $('nameInput').value=me.name;

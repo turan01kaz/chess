@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Клуб шашки Алибек</title>
+<title>Шашки Онлайн</title>
 <style>
 :root{--wood:#3b2414;--gold:#e8b94a;--cream:#f3e4c6;--lightsq:#efd6a8;--darksq:#9a5f35}
 *{box-sizing:border-box}
@@ -38,6 +38,8 @@ input{user-select:text;-webkit-user-select:text}
 #chatIn{flex:1;max-width:none;text-align:left}
 #chatSend{width:56px;margin:0;padding:10px}
 #status{font-size:18px;margin:6px 0;min-height:24px}
+#bwrap{position:relative}#arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tools{display:flex;gap:8px}.tools button{flex:1;width:auto;max-width:none;margin:6px 0;padding:10px 6px;font-size:15px}
 #frame{padding:12px;border-radius:10px;background:linear-gradient(135deg,#7a4a28,#4a2b15 50%,#6b4021);box-shadow:0 10px 30px rgba(0,0,0,.6),inset 0 0 0 2px rgba(232,185,74,.35)}
 #board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1/1;border-radius:3px;overflow:hidden;box-shadow:0 0 0 2px #2a1709}
 .cell{min-width:0;min-height:0;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -60,7 +62,7 @@ input{user-select:text;-webkit-user-select:text}
 </head>
 <body>
 <div class="wrap">
-<h1>Клуб шашки Алибек</h1>
+<h1>Шашки онлайн</h1>
 <div class="online"><span id="wsDot" class="dot"></span><span id="wsText">Подключение…</span><span>· на сайте: <b id="onlineCount">1</b></span></div>
 
 <div id="lobby">
@@ -74,21 +76,26 @@ input{user-select:text;-webkit-user-select:text}
     <div id="sent" class="small" style="margin-top:8px"></div>
     <button id="cancelInv" style="display:none">Отменить приглашение</button>
   </div>
+  <div class="card"><b>🏆 Рейтинг клуба</b><div class="small">ЭЛО · победы/поражения/ничьи</div><div id="rank" class="small" style="margin-top:8px">Загрузка…</div></div>
   <div class="card"><button id="localBtn">Вдвоём на одном телефоне</button></div>
   <div class="card"><b>Игра с ботом</b><div class="lv"><button data-l="0">Слабый</button><button data-l="1">Средний</button><button data-l="2">Сильный</button></div></div>
 </div>
 
 <div id="game" style="display:none">
   <div id="topBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div></div>
+  <div id="wait" class="small" style="display:none;color:#ffb36b;margin:4px 0"></div>
+  <div id="drawBox" class="card" style="display:none">Соперник предлагает ничью<br><button id="dAcc" class="big" style="max-width:150px">Принять</button> <button id="dNo" style="max-width:150px">Отклонить</button></div>
   <div id="status"></div>
-  <div id="frame"><div id="board"></div></div>
+  <div id="frame"><div id="bwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
+  <div class="tools"><button id="arrowBtn">➜ Стрелка</button><button id="arrowClr">Убрать стрелки</button></div>
+  <div class="tools"><button id="drawBtn">🤝 Ничья</button><button id="resBtn">🏳 Сдаться</button></div>
   <div id="botBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div></div>
   <div id="chat" class="card"><div id="msgs"></div><div class="row"><input id="chatIn" type="text" maxlength="200" placeholder="Сообщение…" autocomplete="off"><button id="chatSend" class="big" aria-label="Отправить">➤</button></div></div>
   <button id="restartBtn" style="max-width:160px">Заново</button>
   <button id="leaveBtn" style="max-width:160px">Выйти</button>
 </div>
 </div>
-<div id="modal"><div class="box"><h2 id="mTitle"></h2><button id="mRestart" class="big">Играть ещё</button><button id="mLeave">В меню</button></div></div>
+<div id="modal"><div class="box"><h2 id="mTitle"></h2><button id="mRestart" class="big">🔄 Реванш</button><button id="mLeave">В меню</button></div></div>
 <div id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -160,6 +167,7 @@ function legal(col) {
 }
 
 function onClick(r, c) {
+  if (arrowMode) return addPoint(r, c);
   if (S.winner || (mode !== 'local' && S.turn !== myColor)) return;
   const L = legal(S.turn);
   if (sel) {
@@ -184,7 +192,7 @@ function applyStep(f, t) {
   else S.turn = S.turn === 'white' ? 'black' : 'white';
   if (!S.chain && !legal(S.turn).length) S.winner = S.turn === 'white' ? 'black' : 'white';
 }
-function move(f, t) { applyStep(f, t); sel = S.chain ? { r: t.r, c: t.c } : null; S.n++; push(); render(); botMaybe(); }
+function move(f, t) { applyStep(f, t); sel = S.chain ? { r: t.r, c: t.c } : null; S.n++; push(); clearArrows(); render(); botMaybe(); }
 
 // ===== СИНХРОНИЗАЦИЯ =====
 const ser = () => ({ b: S.board.flat().join(''), turn: S.turn, chain: S.chain ? S.chain.r + ',' + S.chain.c : '', winner: S.winner || '', last: S.last ? [S.last.fr, S.last.fc, S.last.r, S.last.c].join(',') : '', n: S.n });
@@ -265,10 +273,22 @@ function acceptInv(from, name) {
     });
 }
 function enter(color, opponent) {
-  mode = 'online'; myColor = color; cancelInvite(); db.ref('presence/' + myId + '/busy').set(true); opp = { ...opponent, ava: AV[opponent.id] || '' };
+  mode = 'online'; myColor = color; cancelInvite(); db.ref('presence/' + myId + '/busy').set(true); opp = { ...opponent, ava: AV[opponent.id] || '' }; db.ref('ratings/' + opponent.id + '/elo').once('value').then(sn => oppElo = sn.val() || 1000); saveSess(); setInterval(saveSess, 20000);
   gref.child('left').onDisconnect().set(myId);
-  gref.child('left').on('value', s => { if (s.val() && s.val() !== myId && !S.winner) showModal('Соперник вышел', true); });
+  gref.child('left').on('value', s => {
+    const v = s.val(); clearTimeout(waitT);
+    if (v === myId) { gref.child('left').remove(); return; }
+    if (v && !S.winner) {
+      $('wait').style.display = 'block'; $('wait').textContent = 'Соперник отключился, ждём 10 мин…';
+      waitT = setTimeout(() => { if (!S.winner) { S.winner = myColor; S.n++; push(); render(); } }, 600000);
+    } else $('wait').style.display = 'none';
+  });
+  gref.child('draw').on('value', s => {
+    const v = s.val(); $('drawBox').style.display = v && v !== myId && !S.winner ? 'block' : 'none';
+    if (!v && drawSent) { drawSent = false; if (!S.winner) toast('Соперник отказался от ничьей'); }
+  });
   gref.child('state').on('value', apply);
+  gref.child('arrows').on('value', s => { ARR = s.val() || {}; drawArrows(); });
   $('chat').style.display = 'block'; $('msgs').innerHTML = '';
   gref.child('chat').limitToLast(50).on('child_added', s => addMsg(s.val()));
   showGame();
@@ -291,7 +311,15 @@ function sendMsg() {
 $('chatSend').onclick = sendMsg;
 $('chatIn').onkeydown = e => { if (e.key === 'Enter') sendMsg(); };
 function showGame() { $('lobby').style.display = 'none'; $('game').style.display = 'block'; render(); }
-function leave() { if (gref) { gref.child('left').set(myId); gref.child('state').off(); } location.reload(); }
+function leave() {
+  localStorage.removeItem('sess');
+  if (!gref) return location.reload();
+  if (mode === 'online' && !S.winner) { S.winner = myColor === 'white' ? 'black' : 'white'; S.n++; gref.child('state').set(ser()); }
+  gref.child('state').off(); gref.child('left').off(); setTimeout(() => location.reload(), 2500);
+  gref.child('left').once('value')
+    .then(sn => { const v = sn.val(); return v && v !== myId ? gref.remove() : gref.child('left').set(myId); })
+    .catch(() => {}).then(() => location.reload());
+}
 
 // ===== БОТ: 0 слабый (случайный), 1 средний (2 хода вперёд), 2 сильный (alpha-beta, глубина 7) =====
 let level = 1, botColor = 'black', nodes = 0;
@@ -339,6 +367,84 @@ function botMaybe() { if (mode === 'bot' && !S.winner && S.turn === botColor) se
 function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; opp = { id: 'bot' + l, name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: AV['bot' + l] || '' }; startBoard(); showGame(); }
 document.querySelectorAll('.lv button').forEach(b => b.onclick = () => startBot(+b.dataset.l));
 
+// ===== СТРЕЛКИ: показать ход/путь себе и сопернику =====
+let ARR = {}, arrowMode = false, pend = [];
+const ACOL = { mine: '#2ecc71', opp: '#3da5ff', pend: '#e8b94a' };
+function addPoint(r, c) {
+  const l = pend[pend.length - 1];
+  if (l && l[0] === r && l[1] === c) return;
+  if (pend.length >= 7) return toast('Максимум 7 точек');
+  pend.push([r, c]); drawArrows();
+}
+function arrowBtnClick() {
+  if (!arrowMode) { arrowMode = true; pend = []; $('arrowBtn').textContent = '✓ Готово'; toast('Нажимай клетки по порядку: откуда → куда'); drawArrows(); return; }
+  if (pend.length >= 2) {
+    const str = pend.map(q => q.join(',')).join(';');
+    if (mode === 'online' && gref) gref.child('arrows/' + myId).set({ p: str }); else ARR[myId] = { p: str };
+  }
+  arrowMode = false; pend = []; $('arrowBtn').textContent = '➜ Стрелка'; drawArrows();
+}
+function clearArrows() { ARR = {}; if (mode === 'online' && gref) gref.child('arrows').remove(); }
+$('arrowBtn').onclick = arrowBtnClick;
+$('arrowClr').onclick = () => { if (arrowMode) { arrowMode = false; pend = []; $('arrowBtn').textContent = '➜ Стрелка'; } clearArrows(); drawArrows(); };
+function drawArrows() {
+  const flip = mode === 'online' && myColor === 'black';
+  const pt = q => [(flip ? 7 - q[1] : q[1]) + .5, (flip ? 7 - q[0] : q[0]) + .5];
+  let h = '<defs>' + ['mine', 'opp'].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="${ACOL[k]}"/></marker>`).join('') + '</defs>';
+  for (const [id, v] of Object.entries(ARR || {})) {
+    const pts = String((v && v.p) || '').split(';').map(x => x.split(',').map(Number)).filter(q => q.length === 2 && q.every(n => n >= 0 && n <= 7));
+    if (pts.length < 2) continue;
+    const k = id === myId ? 'mine' : 'opp';
+    h += `<polyline points="${pts.map(q => pt(q).join(',')).join(' ')}" fill="none" stroke="${ACOL[k]}" stroke-width=".14" stroke-linecap="round" stroke-linejoin="round" opacity=".85" marker-end="url(#m-${k})"/>`;
+  }
+  if (arrowMode && pend.length) {
+    h += `<polyline points="${pend.map(q => pt(q).join(',')).join(' ')}" fill="none" stroke="${ACOL.pend}" stroke-width=".12" stroke-dasharray=".2 .15" stroke-linecap="round" stroke-linejoin="round"/>`;
+    pend.forEach(q => { const [x, y] = pt(q); h += `<circle cx="${x}" cy="${y}" r=".12" fill="${ACOL.pend}"/>`; });
+  }
+  $('arrows').innerHTML = h;
+}
+
+// ===== ЭЛО, НИЧЬЯ, СДАЧА =====
+let rated = false, oppElo = 1000, drawSent = false;
+function rate() {
+  if (rated || !db) return; rated = true;
+  const res = S.winner === 'draw' ? .5 : S.winner === myColor ? 1 : 0;
+  db.ref('ratings/' + myId).transaction(c => {
+    c = c || { elo: 1000, w: 0, l: 0, d: 0 };
+    const ex = 1 / (1 + Math.pow(10, (oppElo - c.elo) / 400));
+    return { name: me.name, elo: Math.round(c.elo + 32 * (res - ex)), w: c.w + (res === 1 ? 1 : 0), l: c.l + (res === 0 ? 1 : 0), d: c.d + (res === .5 ? 1 : 0) };
+  });
+}
+function drawRank(a) {
+  const b = $('rank'); b.innerHTML = '';
+  if (!a.length) { b.textContent = 'Пока нет сыгранных партий'; return; }
+  a.forEach((v, i) => {
+    const d = document.createElement('div'); d.className = 'pl';
+    const n = document.createElement('div'); n.className = 'nm'; n.textContent = (i + 1) + '. ' + String(v.name || '?').slice(0, 16);
+    const e = document.createElement('div'); e.textContent = v.elo + ' · ' + v.w + '/' + v.l + '/' + v.d;
+    d.append(n, e); b.append(d);
+  });
+}
+function resign() { if (S.winner || mode === 'local' || !confirm('Сдаться?')) return; S.winner = myColor === 'white' ? 'black' : 'white'; S.n++; push(); render(); }
+$('resBtn').onclick = resign;
+$('drawBtn').onclick = () => { if (mode !== 'online' || S.winner || !gref) return; gref.child('draw').set(myId); drawSent = true; toast('Ничья предложена'); };
+$('dAcc').onclick = () => { S.winner = 'draw'; S.n++; push(); gref.child('draw').remove(); render(); };
+$('dNo').onclick = () => gref.child('draw').remove();
+
+// ===== ПЕРЕПОДКЛЮЧЕНИЕ: партия сохраняется 10 минут =====
+let waitT = null, resumed = false;
+function saveSess() { if (mode === 'online' && gid && !S.winner) localStorage.sess = JSON.stringify({ gid, color: myColor, opp: { id: opp.id, name: opp.name }, t: Date.now() }); }
+function tryResume() {
+  let sv = null; try { sv = JSON.parse(localStorage.sess || 'null'); } catch (e) {}
+  if (!sv || Date.now() - sv.t > 600000) { localStorage.removeItem('sess'); return; }
+  gid = sv.gid; gref = db.ref('games/' + gid);
+  gref.once('value').then(sn => {
+    const g = sn.val();
+    if (!g || !g.state || g.state.winner) { localStorage.removeItem('sess'); gref = null; return; }
+    startBoard(); S.n = 0; enter(sv.color, sv.opp);
+  });
+}
+
 // ===== ОТРИСОВКА =====
 function bar(el, p, col, active) {
   fillAva(el.children[0], p); el.children[1].textContent = p.name;
@@ -371,15 +477,22 @@ function render() {
     $('status').textContent = S.winner ? '' : 'Ход: ' + names[S.turn];
   }
   $('restartBtn').style.display = mode !== 'online' || S.winner ? '' : 'none';
-  if (S.winner) showModal(mode !== 'local' ? (S.winner === myColor ? 'Ты победил!' : 'Ты проиграл') : 'Победили ' + names[S.winner].toLowerCase());
+  drawArrows();
+  $('drawBtn').style.display = mode === 'online' && !S.winner ? '' : 'none';
+  $('resBtn').style.display = mode !== 'local' && !S.winner ? '' : 'none';
+  if (S.winner) {
+    $('drawBox').style.display = 'none';
+    showModal(S.winner === 'draw' ? 'Ничья' : mode !== 'local' ? (S.winner === myColor ? 'Ты победил!' : 'Ты проиграл') : 'Победили ' + (S.winner === 'white' ? 'белые' : 'чёрные'));
+    if (mode === 'online') { localStorage.removeItem('sess'); rate(); }
+  } else { $('modal').style.display = 'none'; rated = false; }
 }
 function showModal(t, noRestart) { $('mTitle').textContent = t; $('mRestart').style.display = noRestart ? 'none' : ''; $('modal').style.display = 'flex'; }
-function restart() { $('modal').style.display = 'none'; startBoard(); push(); render(); botMaybe(); }
+function restart() { $('modal').style.display = 'none'; startBoard(); push(); clearArrows(); render(); botMaybe(); }
 
 $('localBtn').onclick = () => { mode = 'local'; startBoard(); showGame(); };
 $('restartBtn').onclick = $('mRestart').onclick = restart;
 $('leaveBtn').onclick = $('mLeave').onclick = leave;
-window.addEventListener('beforeunload', () => { if (gref && mode === 'online') gref.child('left').set(myId); });
+window.addEventListener('beforeunload', () => { if (gref && mode === 'online') { saveSess(); gref.child('left').set(myId); } });
 
 // ===== ПОДКЛЮЧЕНИЕ И СЧЁТЧИК ОНЛАЙНА =====
 if (hasFB) {
@@ -388,7 +501,7 @@ if (hasFB) {
     const on = !!s.val();
     $('wsDot').className = 'dot ' + (on ? 'on' : 'off');
     $('wsText').textContent = on ? 'В сети' : 'Нет соединения…';
-    if (on) { const p = db.ref('presence/' + myId); p.onDisconnect().remove(); p.set({ name: me.name, busy: mode === 'online' }); db.ref('profiles/' + myId).set({ name: me.name, t: Date.now() }); }
+    if (on) { const p = db.ref('presence/' + myId); p.onDisconnect().remove(); p.set({ name: me.name, busy: mode === 'online' }); db.ref('profiles/' + myId).set({ name: me.name, t: Date.now() }); if (!resumed) { resumed = true; tryResume(); } }
   });
   db.ref('avatars').on('value', s => {
     AV = s.val() || {}; me.ava = AV[myId] || ''; if (opp.id) opp.ava = AV[opp.id] || '';
@@ -396,6 +509,7 @@ if (hasFB) {
   });
   db.ref('presence').on('value', s => { PRES = s.val() || {}; $('onlineCount').textContent = Math.max(1, s.numChildren()); drawPlayers(); });
   db.ref('invites/' + myId).on('value', s => { INC = s.val() || {}; drawInvites(); });
+  db.ref('ratings').orderByChild('elo').limitToLast(20).on('value', sn => { const a = []; sn.forEach(c => { a.push(c.val()); }); drawRank(a.reverse()); });
 } else {
   $('wsText').textContent = 'Онлайн не настроен (нужен Firebase config)'; $('plist').textContent = 'Онлайн недоступен — нужен Firebase config';
 }

@@ -87,8 +87,7 @@ input{user-select:text;-webkit-user-select:text}
   <div id="drawBox" class="card" style="display:none">Соперник предлагает ничью<br><button id="dAcc" class="big" style="max-width:150px">Принять</button> <button id="dNo" style="max-width:150px">Отклонить</button></div>
   <div id="status"></div>
   <div id="frame"><div id="bwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
-  <div class="tools"><button id="arrowBtn">➜ Стрелка</button><button id="arrowClr">Убрать стрелки</button></div>
-  <div class="tools"><button id="drawBtn">🤝 Ничья</button><button id="resBtn">🏳 Сдаться</button></div>
+  <div class="tools"><button id="drawBtn">🤝 Ничья</button><button id="resBtn">🏳 Сдаться</button><button id="hintBtn">💡 Подсказка</button></div>
   <div id="botBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div></div>
   <div id="chat" class="card"><div id="msgs"></div><div class="row"><input id="chatIn" type="text" maxlength="200" placeholder="Сообщение…" autocomplete="off"><button id="chatSend" class="big" aria-label="Отправить">➤</button></div></div>
   <button id="restartBtn" style="max-width:160px">Заново</button>
@@ -167,7 +166,6 @@ function legal(col) {
 }
 
 function onClick(r, c) {
-  if (arrowMode) return addPoint(r, c);
   if (S.winner || (mode !== 'local' && S.turn !== myColor)) return;
   const L = legal(S.turn);
   if (sel) {
@@ -288,7 +286,6 @@ function enter(color, opponent) {
     if (!v && drawSent) { drawSent = false; if (!S.winner) toast('Соперник отказался от ничьей'); }
   });
   gref.child('state').on('value', apply);
-  gref.child('arrows').on('value', s => { ARR = s.val() || {}; drawArrows(); });
   $('chat').style.display = 'block'; $('msgs').innerHTML = '';
   gref.child('chat').limitToLast(50).on('child_added', s => addMsg(s.val()));
   showGame();
@@ -367,39 +364,21 @@ function botMaybe() { if (mode === 'bot' && !S.winner && S.turn === botColor) se
 function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; opp = { id: 'bot' + l, name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: AV['bot' + l] || '' }; startBoard(); showGame(); }
 document.querySelectorAll('.lv button').forEach(b => b.onclick = () => startBot(+b.dataset.l));
 
-// ===== СТРЕЛКИ: показать ход/путь себе и сопернику =====
-let ARR = {}, arrowMode = false, pend = [];
-const ACOL = { mine: '#2ecc71', opp: '#3da5ff', pend: '#e8b94a' };
-function addPoint(r, c) {
-  const l = pend[pend.length - 1];
-  if (l && l[0] === r && l[1] === c) return;
-  if (pend.length >= 7) return toast('Максимум 7 точек');
-  pend.push([r, c]); drawArrows();
-}
-function arrowBtnClick() {
-  if (!arrowMode) { arrowMode = true; pend = []; $('arrowBtn').textContent = '✓ Готово'; toast('Нажимай клетки по порядку: откуда → куда'); drawArrows(); return; }
-  if (pend.length >= 2) {
-    const str = pend.map(q => q.join(',')).join(';');
-    if (mode === 'online' && gref) gref.child('arrows/' + myId).set({ p: str }); else ARR[myId] = { p: str };
-  }
-  arrowMode = false; pend = []; $('arrowBtn').textContent = '➜ Стрелка'; drawArrows();
-}
-function clearArrows() { ARR = {}; if (mode === 'online' && gref) gref.child('arrows').remove(); }
-$('arrowBtn').onclick = arrowBtnClick;
-$('arrowClr').onclick = () => { if (arrowMode) { arrowMode = false; pend = []; $('arrowBtn').textContent = '➜ Стрелка'; } clearArrows(); drawArrows(); };
+// ===== СТРЕЛКА ПОСЛЕДНЕГО ХОДА (оранжевая) и подсказка (зелёная) =====
+const ACOL = { mine: '#2ecc71', opp: '#3da5ff', pend: '#e8b94a', last: '#ff9f43' };
+let HINT = null;
+function clearArrows() { HINT = null; }
 function drawArrows() {
   const flip = mode === 'online' && myColor === 'black';
   const pt = q => [(flip ? 7 - q[1] : q[1]) + .5, (flip ? 7 - q[0] : q[0]) + .5];
-  let h = '<defs>' + ['mine', 'opp'].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="${ACOL[k]}"/></marker>`).join('') + '</defs>';
-  for (const [id, v] of Object.entries(ARR || {})) {
-    const pts = String((v && v.p) || '').split(';').map(x => x.split(',').map(Number)).filter(q => q.length === 2 && q.every(n => n >= 0 && n <= 7));
-    if (pts.length < 2) continue;
-    const k = id === myId ? 'mine' : 'opp';
-    h += `<polyline points="${pts.map(q => pt(q).join(',')).join(' ')}" fill="none" stroke="${ACOL[k]}" stroke-width=".14" stroke-linecap="round" stroke-linejoin="round" opacity=".85" marker-end="url(#m-${k})"/>`;
+  let h = '<defs>' + ['mine', 'opp', 'last'].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="${ACOL[k]}"/></marker>`).join('') + '</defs>';
+  if (S.last) {
+    const [x1, y1] = pt([S.last.fr, S.last.fc]), [x2, y2] = pt([S.last.r, S.last.c]);
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ACOL.last}" stroke-width=".13" stroke-linecap="round" opacity=".85" marker-end="url(#m-last)"/>`;
   }
-  if (arrowMode && pend.length) {
-    h += `<polyline points="${pend.map(q => pt(q).join(',')).join(' ')}" fill="none" stroke="${ACOL.pend}" stroke-width=".12" stroke-dasharray=".2 .15" stroke-linecap="round" stroke-linejoin="round"/>`;
-    pend.forEach(q => { const [x, y] = pt(q); h += `<circle cx="${x}" cy="${y}" r=".12" fill="${ACOL.pend}"/>`; });
+  if (HINT) {
+    const [x1, y1] = pt([HINT.f.r, HINT.f.c]), [x2, y2] = pt([HINT.t.r, HINT.t.c]);
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ACOL.mine}" stroke-width=".13" stroke-dasharray=".25 .15" stroke-linecap="round" marker-end="url(#m-mine)"/>`;
   }
   $('arrows').innerHTML = h;
 }
@@ -425,6 +404,14 @@ function drawRank(a) {
     d.append(n, e); b.append(d);
   });
 }
+function hint() {
+  if (mode === 'online' || S.winner || (mode === 'bot' && S.turn !== myColor)) return;
+  const col = S.turn, steps = allSteps(); if (!steps.length) return;
+  const base = S; let best = -1e9, pick = steps[0]; nodes = 0;
+  for (const m of steps) { S = cl(base); applyStep(m.f, m.t); const v = search(4 - (S.chain ? 0 : 1), best - .01, 1e9, col); S = base; if (v > best) { best = v; pick = m; } }
+  HINT = pick; drawArrows();
+}
+$('hintBtn').onclick = hint;
 function resign() { if (S.winner || mode === 'local' || !confirm('Сдаться?')) return; S.winner = myColor === 'white' ? 'black' : 'white'; S.n++; push(); render(); }
 $('resBtn').onclick = resign;
 $('drawBtn').onclick = () => { if (mode !== 'online' || S.winner || !gref) return; gref.child('draw').set(myId); drawSent = true; toast('Ничья предложена'); };
@@ -479,6 +466,7 @@ function render() {
   $('restartBtn').style.display = mode !== 'online' || S.winner ? '' : 'none';
   drawArrows();
   $('drawBtn').style.display = mode === 'online' && !S.winner ? '' : 'none';
+  $('hintBtn').style.display = mode !== 'online' && !S.winner ? '' : 'none';
   $('resBtn').style.display = mode !== 'local' && !S.winner ? '' : 'none';
   if (S.winner) {
     $('drawBox').style.display = 'none';

@@ -172,7 +172,31 @@ function botMaybe(){if(mode==='bot'&&!S.winner&&S.turn===botColor)setTimeout(()=
 function startBot(l){mode='bot';level=l;myColor='white';botColor='black';opp={id:'bot'+l,name:'Бот · '+['слабый','средний','сильный'][l],ava:AV['bot'+l]||''};startBoard();$('chat').style.display='flex';$('msgs').innerHTML='';showGame();}
 document.querySelectorAll('.lv button').forEach(b=>b.onclick=()=>startBot(+b.dataset.l));
 function clearArrows(){HINT=null;secretLine=[];}
-function drawArrows(){const flip=isFlip();const pt=q=>[(flip?7-q[1]:q[1])+.5,(flip?7-q[0]:q[0])+.5];let h='<defs><marker id="m-last" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9f43"/></marker><marker id="m-mine" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2ecc71"/></marker><marker id="m-secret" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff00ff"/></marker></defs>';if(S.last){const p1=pt([S.last.fr,S.last.fc]),p2=pt([S.last.r,S.last.c]);h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" stroke="#ff9f43" stroke-width=".13" stroke-linecap="round" opacity=".85" marker-end="url(#m-last)"/>';}if(secretLine.length){secretLine.forEach((m,i)=>{const p1=pt([m.f.r,m.f.c]),p2=pt([m.t.r,m.t.c]);h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" stroke="#ff00ff" stroke-width="'+(i===0?'.22':'.13')+'" stroke-linecap="round" opacity="'+(1-i*0.07)+'" marker-end="url(#m-secret)"/>';});}else if(HINT){const p1=pt([HINT.f.r,HINT.f.c]),p2=pt([HINT.t.r,HINT.t.c]);h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" stroke="#2ecc71" stroke-width=".13" stroke-dasharray=".25 .15" stroke-linecap="round" marker-end="url(#m-mine)"/>';}$('arrows').innerHTML=h;}
+function drawArrows(){
+const flip=isFlip();
+const pt=q=>[(flip?7-q[1]:q[1])+.5,(flip?7-q[0]:q[0])+.5];
+const cols=['#00e676','#ff9100','#00b0ff','#ff00ff','#ffee00','#ff1744','#00e5ff','#76ff03','#ff6d00','#d500f9'];
+let h='<defs>';
+cols.forEach((col,i)=>{h+='<marker id="m-s'+i+'" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".5" markerHeight=".5" orient="auto"><path d="M0,0L10,5L0,10z" fill="'+col+'"/></marker>';});
+h+='<marker id="m-last" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff9f43"/></marker>';
+h+='<marker id="m-mine" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2ecc71"/></marker></defs>';
+if(S.last&&!secretLine.length){const p1=pt([S.last.fr,S.last.fc]),p2=pt([S.last.r,S.last.c]);h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" stroke="#ff9f43" stroke-width=".13" stroke-linecap="round" opacity=".85" marker-end="url(#m-last)"/>';}
+if(secretLine.length){
+secretLine.forEach((m,i)=>{
+const p1=pt([m.f.r,m.f.c]),p2=pt([m.t.r,m.t.c]);
+const dx=p2[0]-p1[0],dy=p2[1]-p1[1],len=Math.hypot(dx,dy)||1;
+const sx=p1[0]+dx/len*0.18,sy=p1[1]+dy/len*0.18;
+const ex=p2[0]-dx/len*0.18,ey=p2[1]-dy/len*0.18;
+h+='<line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="'+cols[i]+'" stroke-width="'+(i===0?'.20':'.11')+'" stroke-linecap="round" opacity="0.95" marker-end="url(#m-s'+i+')"/>';
+});
+secretLine.forEach((m,i)=>{
+const p1=pt([m.f.r,m.f.c]);
+h+='<circle cx="'+p1[0]+'" cy="'+p1[1]+'" r="0.22" fill="'+cols[i]+'" stroke="#000" stroke-width="0.04"/>';
+h+='<text x="'+p1[0]+'" y="'+(p1[1]+0.09)+'" text-anchor="middle" font-size="0.28" font-weight="bold" fill="#000">'+(i+1)+'</text>';
+});
+}else if(HINT){const p1=pt([HINT.f.r,HINT.f.c]),p2=pt([HINT.t.r,HINT.t.c]);h+='<line x1="'+p1[0]+'" y1="'+p1[1]+'" x2="'+p2[0]+'" y2="'+p2[1]+'" stroke="#2ecc71" stroke-width=".13" stroke-dasharray=".25 .15" stroke-linecap="round" marker-end="url(#m-mine)"/>';}
+$('arrows').innerHTML=h;
+}
 function undoTarget(){for(let i=HIST.length-1;i>=0;i--){const h=HIST[i];if(!h.chain&&(mode==='local'||h.turn===myColor))return i;}return -1;}
 function doUndo(){const i=undoTarget();if(i<0){toast('Нечего отменять');return;}const t=HIST[i],n=S.n+1;HIST.length=i;S=cl(t);S.n=n;S.ut=n;sel=null;push();clearArrows();render();botMaybe();}
 function doSwap(){myColor=myColor==='white'?'black':'white';sel=null;saveSess();render();toast('Цвета поменялись');}

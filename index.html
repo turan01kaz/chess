@@ -83,7 +83,6 @@ select{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px so
 <div class="card"><b>🏆 Рейтинг клуба</b><div class="small">ЭЛО · победы:поражения</div><div id="rank" class="small" style="margin-top:8px">Загрузка…</div></div>
 <div class="card"><button id="localBtn">Вдвоём на одном телефоне</button></div>
 <div class="card"><b>Игра с ботом</b><div class="lv"><button data-l="0">Слабый</button><button data-l="1">Средний</button><button data-l="2">Сильный</button></div></div>
-<div class="card"><b>🧩 Задачи</b><div class="small">Белые выигрывают за 2 хода</div><button id="puzzleBtn">Решить задачу</button></div>
 </div>
 <div id="game" style="display:none">
 <div id="topBar" class="bar"><div class="ava"></div><div class="nm"></div><div class="cnt"></div><div class="oc"><span id="wsDot2" class="dot"></span><b id="onlineCount2">1</b></div></div>
@@ -145,7 +144,6 @@ function movesOf(r,c){const B=S.board,v=B[r][c],col=colOf(v),king=v>2,mv=[],cp=[
 function legal(col){const out=[];let any=false;for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(!own(S.board[r][c],col))continue;if(S.chain&&(S.chain.r!==r||S.chain.c!==c))continue;const{mv,cp}=movesOf(r,c);if(cp.length)any=true;out.push({r,c,mv,cp});}if(any)return out.filter(o=>o.cp.length).map(o=>({...o,mv:[]}));return S.chain?[]:out.filter(o=>o.mv.length);}
 function countPieces(col){let n=0;for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(own(S.board[r][c],col))n++;return n;}
 function willBeCaptured(r,c,col){const enemy=col==='white'?'black':'white';for(const o of legal(enemy)){for(const m of o.cp){if(m.x&&m.x.r===r&&m.x.c===c)return true;}}return false;}
-// ---------- АВТО-РЕАКЦИЯ ДЛЯ ОБОИХ ----------
 let autoReactTimer=null;
 function showAutoReact(txt){if(!txt)return;const el=$('autoReact');el.textContent=txt;clearTimeout(autoReactTimer);autoReactTimer=setTimeout(()=>el.textContent='',4000);}
 function getAutoReact(f,t,beforeEnemy,wasKing){
@@ -290,7 +288,6 @@ $('editTurn').onclick=()=>{editTurn=editTurn==='white'?'black':'white';S.turn=ed
 $('editDone').onclick=()=>{let w=0,b=0;for(let r=0;r<8;r++)for(let c=0;c<8;c++){if(S.board[r][c]===1||S.board[r][c]===3)w++;if(S.board[r][c]===2||S.board[r][c]===4)b++;}if(!w||!b)return toast('Нужно хотя бы по 1 фишке у каждой стороны');editMode=false;$('editPanel').style.display='none';S.n++;S.ver++;push();render();};
 function editCell(r,c){if(editTool==='del')S.board[r][c]=0;else if(editTool==='w')S.board[r][c]=1;else if(editTool==='b')S.board[r][c]=2;else if(editTool==='wk')S.board[r][c]=3;else if(editTool==='bk')S.board[r][c]=4;render();}
 $('quickBtn').onclick=()=>{if(!db)return toast('Нет соединения');const seen=new Map();for(const k of Object.keys(PRES)){const v=PRES[k];if(v&&v.id&&v.id!==myId&&!v.busy)seen.set(v.id,v);}if(!seen.size)return toast('Нет свободных игроков');const [id,v]=[...seen.entries()][0];invite(id,v.name||'Игрок');};
-$('puzzleBtn').onclick=()=>{mode='local';scoreWhite=scoreBlack=0;timerMin=0;startBoard();S.board=Array.from({length:8},()=>Array(8).fill(0));S.board[5][2]=1;S.board[4][3]=2;S.board[2][5]=2;S.turn='white';showGame();toast('Белые выигрывают за 2 хода!');};
 window.addEventListener('beforeunload',()=>{if(gref&&mode==='online'){saveSess();try{gref.child('left').set(myId);}catch(e){}}});
 if(hasFB){firebase.initializeApp(FIREBASE_CONFIG);db=firebase.database();
 db.ref('presence/'+myId).remove().catch(()=>{});

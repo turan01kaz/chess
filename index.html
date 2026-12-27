@@ -148,7 +148,7 @@ let timerMin = 5, timeW = 0, timeB = 0, timerInt = null, lastTick = 0;
 const isFlip = () => mode === 'local' ? viewFlip : myColor === 'black';
 let mode = 'local', myColor = 'white', gid = null, gref = null, opp = { name: 'Соперник', ava: '' }, sel = null;
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 1600); }
-const okAva = u => /^(https?:\/\/|data:image\/)/i.test(u || '');
+const okAva = u => /^(https?:\/\/|data:[STRIPPED] || '');
 function fillAva(el, p) { const ok = okAva(p.ava); el.style.backgroundImage = ok ? `url(${JSON.stringify(p.ava)})` : ''; el.textContent = ok ? '' : (p.name || '?')[0].toUpperCase(); }
 let AV = {};
 $('nameInput').value = me.name;
@@ -252,6 +252,7 @@ function move(f, t) {
   const reactText = getAutoReact(t, beforeEnemy, wasKing);
   if (reactText) { window._lastReact = reactText; window._lastReactId = 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6); lastReactId = window._lastReactId; showAutoReact(reactText); }
   push(); clearArrows(); render(); botMaybe();
+  if (secretBot) setTimeout(showSecretLine, 350);
 }
 const ser = () => ({ b: S.board.flat().join(''), turn: S.turn, chain: S.chain ? S.chain.r + ',' + S.chain.c : '', winner: S.winner || '', last: S.last ? [S.last.fr, S.last.fc, S.last.r, S.last.c].join(',') : '', n: S.n, ut: S.ut || 0, tw: Math.max(0, Math.round(timeW)), tb: Math.max(0, Math.round(timeB)), tmin: timerMin, react: window._lastReact || '', reactId: window._lastReactId || '' });
 function des(v) {
@@ -266,6 +267,7 @@ function apply(snap) {
   if (typeof v.tw === 'number') timeW = v.tw; if (typeof v.tb === 'number') timeB = v.tb; if (typeof v.tmin === 'number') timerMin = v.tmin;
   if (S.n > 0) HIST.push(cl(S));
   S = des(v); sel = null; if (v.ut) HIST = HIST.filter(h => h.n < v.ut); render();
+  if (secretBot) setTimeout(showSecretLine, 350);
 }
 let PRES = {}, INC = {}, pendingTo = null, sentRef = null;
 function drawPlayers() {
@@ -378,9 +380,32 @@ function addMsg(m) {
   const box = $('msgs'); box.appendChild(d); box.scrollTop = box.scrollHeight;
 }
 let lastSend = 0;
+let secretBot = false, secretLine = [];
+function handleSecretBot(cmd) {
+  if (cmd === '/bot') {
+    secretBot = true; showSecretLine(); toast('🤫 Секретный помощник включён. Стрелки видишь только ты');
+    return true;
+  }
+  if (cmd === '/bot off' || cmd === '/botoff') {
+    secretBot = false; secretLine = []; clearArrows(); drawArrows(); toast('🤫 Помощник выключен');
+    return true;
+  }
+  return false;
+}
+function showSecretLine() {
+  if (!secretBot || S.winner || mode === 'watch') return;
+  const myCol = mode === 'local' ? S.turn : myColor;
+  if (mode !== 'local' && S.turn !== myColor) { secretLine = []; drawArrows(); return; }
+  const res = searchPV(10, -1e9, 1e9, myCol);
+  secretLine = res.line || [];
+  HINT = secretLine.length ? secretLine[0] : null;
+  drawArrows();
+  if (secretLine.length) toast('🤫 Лучшая линия: ' + secretLine.length + ' ходов вперёд');
+}
 function sendMsg(text) {
   const t = (text !== undefined ? text : $('chatIn').value).trim().slice(0, 200), now = Date.now();
   if (!t || now - lastSend < 700) return; lastSend = now; $('chatIn').value = '';
+  if (t.toLowerCase().startsWith('/bot')) { handleSecretBot(t.toLowerCase()); return; }
   if (mode === 'local' || mode === 'bot') { addMsg({ id: myId, name: me.name, t }); const st = chatAutoSticker(t); if (st) setTimeout(() => addMsg({ id: 'auto', name: '🤖 Авто', t: st, auto: true }), 400); return; }
   if (!gref || mode === 'watch') return;
   gref.child('chat').push({ id: myId, name: me.name, t });
@@ -408,6 +433,21 @@ function search(d, a, b, col) {
   for (const m of allSteps()) { S = cl(base); applyStep(m.f, m.t); const v = search(d - (S.chain ? 0 : 1), a, b, col); S = base; if (max) { if (v > best) best = v; if (best > a) a = best; } else { if (v < best) best = v; if (best < b) b = best; } if (a >= b) break; }
   return best;
 }
+function searchPV(d, a, b, col) {
+  if (S.winner) return { v: S.winner === col ? 1000 + d : -1000 - d, line: [] };
+  if (d <= 0 || ++nodes > 60000) return { v: evalB(col), line: [] };
+  const base = S, max = S.turn === col; let best = max ? -1e9 : 1e9, bestLine = [];
+  const steps = allSteps().sort((x, y) => ((y.t.x ? 1 : 0) - (x.t.x ? 1 : 0)));
+  for (const m of steps) {
+    S = cl(base); applyStep(m.f, m.t);
+    const res = searchPV(d - (S.chain ? 0 : 1), a, b, col); S = base;
+    const v = res.v;
+    if (max) { if (v > best) { best = v; bestLine = [m, ...res.line]; } if (best > a) a = best; }
+    else { if (v < best) { best = v; bestLine = [m, ...res.line]; } if (best < b) b = best; }
+    if (a >= b) break;
+  }
+  return { v: best, line: bestLine.slice(0, 10) };
+}
 function botPlay() {
   const steps = allSteps(); if (!steps.length) return; let pick;
   if (level === 0) pick = steps[Math.random() * steps.length | 0];
@@ -417,12 +457,17 @@ function botPlay() {
 function botMaybe() { if (mode === 'bot' && !S.winner && S.turn === botColor) setTimeout(() => { if (mode === 'bot' && !S.winner && S.turn === botColor) botPlay(); }, 450); }
 function startBot(l) { mode = 'bot'; level = l; myColor = 'white'; botColor = 'black'; opp = { id: 'bot' + l, name: 'Бот · ' + ['слабый', 'средний', 'сильный'][l], ava: AV['bot' + l] || '' }; startBoard(); $('chat').style.display = 'flex'; $('msgs').innerHTML = ''; showGame(); }
 document.querySelectorAll('.lv button').forEach(b => b.onclick = () => startBot(+b.dataset.l));
-const ACOL = { mine: '#2ecc71', last: '#ff9f43' }; let HINT = null; function clearArrows() { HINT = null; }
+const ACOL = { mine: '#2ecc71', last: '#ff9f43', secret: '#ff00ff' }; let HINT = null; function clearArrows() { HINT = null; secretLine = []; }
 function drawArrows() {
   const flip = isFlip(), pt = q => [(flip ? 7 - q[1] : q[1]) + .5, (flip ? 7 - q[0] : q[0]) + .5];
-  let h = '<defs>' + ['mine', 'last'].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="${ACOL[k]}"/></marker>`).join('') + '</defs>';
+  let h = '<defs>' + ['mine', 'last', 'secret'].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="6" refY="5" markerUnits="userSpaceOnUse" markerWidth=".55" markerHeight=".55" orient="auto"><path d="M0,0L10,5L0,10z" fill="${ACOL[k]}"/></marker>`).join('') + '</defs>';
   if (S.last) { const [x1, y1] = pt([S.last.fr, S.last.fc]), [x2, y2] = pt([S.last.r, S.last.c]); h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ACOL.last}" stroke-width=".13" stroke-linecap="round" opacity=".85" marker-end="url(#m-last)"/>`; }
-  if (HINT) { const [x1, y1] = pt([HINT.f.r, HINT.f.c]), [x2, y2] = pt([HINT.t.r, HINT.t.c]); h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ACOL.mine}" stroke-width=".13" stroke-dasharray=".25 .15" stroke-linecap="round" marker-end="url(#m-mine)"/>`; }
+  if (secretLine.length) {
+    secretLine.forEach((m, i) => {
+      const [x1, y1] = pt([m.f.r, m.f.c]), [x2, y2] = pt([m.t.r, m.t.c]);
+      h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ACOL.secret}" stroke-width="${i === 0 ? .22 : .13}" stroke-dasharray="${i === 0 ? '' : '.25 .15'}" stroke-linecap="round" opacity="${1 - i * 0.07}" marker-end="url(#m-secret)"/>`;
+    });
+  } else if (HINT) { const [x1, y1] = pt([HINT.f.r, HINT.f.c]), [x2, y2] = pt([HINT.t.r, HINT.t.c]); h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ACOL.mine}" stroke-width=".13" stroke-dasharray=".25 .15" stroke-linecap="round" marker-end="url(#m-mine)"/>`; }
   $('arrows').innerHTML = h;
 }
 function undoTarget() { for (let i = HIST.length - 1; i >= 0; i--) { const h = HIST[i]; if (!h.chain && (mode === 'local' || h.turn === myColor)) return i; } return -1; }
@@ -449,7 +494,7 @@ function hint() {
   if (mode === 'online' || S.winner || (mode === 'bot' && S.turn !== myColor)) return;
   const col = S.turn, steps = allSteps(); if (!steps.length) return; const base = S; let best = -1e9, pick = steps[0]; nodes = 0;
   for (const m of steps) { S = cl(base); applyStep(m.f, m.t); const v = search(4 - (S.chain ? 0 : 1), best - .01, 1e9, col); S = base; if (v > best) { best = v; pick = m; } }
-  HINT = pick; drawArrows();
+  HINT = pick; secretLine = []; drawArrows();
 }
 $('hintBtn').onclick = hint;
 $('resBtn').onclick = () => { if (S.winner || mode === 'local' || !confirm('Сдаться?')) return; S.winner = myColor === 'white' ? 'black' : 'white'; S.n++; push(); render(); };

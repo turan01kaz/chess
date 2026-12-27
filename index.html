@@ -109,7 +109,7 @@ let secretBot=false,secretLine=[],HINT=null;
 let mode='local',myColor='white',gid=null,gref=null,opp={name:'Соперник',ava:''},sel=null;
 const isFlip=()=>mode==='local'?viewFlip:myColor==='black';
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',1600);}
-function isGoodAva(u){return !!u&&(u.indexOf('http')===0||u.indexOf('data:[STRIPPED]
+function isGoodAva(u){return !!u&&(u.indexOf('http')===0||u.indexOf('data:')===0);}
 function fillAva(el,p){const ok=isGoodAva(p.ava);el.style.backgroundImage=ok?'url("'+p.ava+'")':'';el.textContent=ok?'':(p.name||'?')[0].toUpperCase();}
 let AV={};
 $('nameInput').value=me.name;
